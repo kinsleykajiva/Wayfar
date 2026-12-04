@@ -15,7 +15,7 @@ This file is read by **OpenCode** and **Google Antigravity** (and any other AGEN
 - Terminal: JediTerm core + JavaFX Canvas renderer (fallback: xterm.js in WebView, lazy-loaded).
 - Storage: JSON in the OS app-data folder (Jackson). No heavy DB.
 - Packaging: jlink + jpackage, AppCDS for startup.
-
+  jdk- /Users/xuser/Library/Java/JavaVirtualMachines/liberica-full-27.0.1.1
 ## Commands
 - Run: `mvn -q javafx:run`
 - Test: `mvn -q verify`

@@ -1,0 +1,34 @@
+module africa.jopen.wayfar {
+    requires javafx.controls;
+    requires javafx.swing;
+
+    requires atlantafx.base;
+    requires org.kordamp.ikonli.javafx;
+    requires org.kordamp.ikonli.materialdesign2;
+
+    requires org.apache.sshd.all;
+
+    requires com.techsenger.jeditermfx.core;
+    requires com.techsenger.jeditermfx.ui;
+
+    requires com.fasterxml.jackson.databind;
+    requires com.fasterxml.jackson.datatype.jsr310;
+    requires com.dustinredmond.fxtrayicon;
+    requires org.slf4j;
+    requires java.desktop;
+    requires java.logging;
+    requires java.prefs;
+	requires org.apache.sshd.core;
+	requires org.apache.sshd.common;
+	
+	exports africa.jopen.wayfar;
+    exports africa.jopen.wayfar.ui;
+    exports africa.jopen.wayfar.tray;
+    exports africa.jopen.wayfar.profile to com.fasterxml.jackson.databind;
+    exports africa.jopen.wayfar.paths to com.fasterxml.jackson.databind;
+
+    opens africa.jopen.wayfar.profile to com.fasterxml.jackson.databind;
+    opens africa.jopen.wayfar.paths to com.fasterxml.jackson.databind;
+    opens africa.jopen.wayfar.settings to com.fasterxml.jackson.databind;
+    opens africa.jopen.wayfar.session to com.fasterxml.jackson.databind;
+}
