@@ -17,9 +17,9 @@ This file is read by **OpenCode** and **Google Antigravity** (and any other AGEN
 - Packaging: jlink + jpackage, AppCDS for startup.
   jdk- /Users/xuser/Library/Java/JavaVirtualMachines/liberica-full-27.0.1.1
 ## Commands
-- Run: `mvn -q javafx:run`
-- Test: `mvn -q verify`
-- Package: `mvn -q -Ppackage clean verify` then `jpackage` (see `.agents/workflows/package.md`)
+- Run: `./mvnw -pl app javafx:run` (requires JDK 27 via `JAVA_HOME`)
+- Test: `./mvnw verify` (requires JDK 27 via `JAVA_HOME`)
+- Package preparation: `./mvnw -Ppackage clean verify`. Native `jlink`/`jpackage` packaging is not configured yet.
 If the real commands differ, fix this section immediately.
 
 ## Non-negotiables

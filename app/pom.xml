@@ -155,12 +155,11 @@
             <version>${slf4j.version}</version>
         </dependency>
 
-        <!-- Annotations (compile-only) -->
+        <!-- Required at runtime by JediTermFX core -->
         <dependency>
             <groupId>org.jetbrains</groupId>
             <artifactId>annotations</artifactId>
             <version>26.0.2</version>
-            <scope>provided</scope>
         </dependency>
 
         <!-- Testing -->

@@ -12,6 +12,7 @@ module africa.jopen.wayfar {
 
     requires com.techsenger.jeditermfx.core;
     requires com.techsenger.jeditermfx.ui;
+    requires org.jetbrains.annotations;
 
     requires com.fasterxml.jackson.databind;
     requires com.fasterxml.jackson.datatype.jsr310;

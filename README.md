@@ -6,16 +6,13 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 
 ## Features
 
-### Current (M1 - Foundation)
-- ✅ Profile management with secure credential storage
-- ✅ SSH connection with password, public key, keyboard-interactive, and agent authentication
-- ✅ Host key verification with known_hosts store
-- ✅ Proxy support (HTTP CONNECT, SOCKS5)
-- ✅ Modern light/dark themes (AtlantaFX Primer)
-- ✅ System tray integration
-- ✅ Connection log with color-coded messages
+### Implemented foundation (not yet release-complete)
+- Profile persistence and secret-store implementations
+- SSH connection, host-key verification, and HTTP CONNECT/SOCKS proxy support
+- AtlantaFX Primer theme, Ikonli icons, system tray integration, and connection log
+- Settings, profile import from `~/.ssh/config`, and path-memory data model
 
-### Planned
+### Remaining milestones
 - SSH terminal with full VT100/xterm-256color support, copy/paste, tabs
 - Dual-pane SFTP with drag-and-drop, transfer queue, resume
 - Edit remote files in place with auto-upload
@@ -25,7 +22,7 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 
 ## Requirements
 
-- **Java**: JDK 27 or newer (tested with Liberica Full JDK 27.0.1.1)
+- **Java**: JDK 27 or newer; the project targets Java 27
 - **Maven**: 3.9+ (wrapper included)
 - **OS**: macOS, Windows, or Linux
 
@@ -34,31 +31,23 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 ### 1. Set JAVA_HOME
 
 ```bash
-export JAVA_HOME=/path/to/jdk-27
-```
-
-For macOS with Liberica:
-```bash
 export JAVA_HOME=/Users/xuser/Library/Java/JavaVirtualMachines/liberica-full-27.0.1.1
+export PATH="$JAVA_HOME/bin:$PATH"
+java -version
+./mvnw -version
 ```
 
 ### 2. Build the project
 
 ```bash
-./mvnw clean package -DskipTests
+./mvnw clean verify
 ```
 
-This will:
-1. Build the `sshd-bundle` module (shades Apache MINA SSHD into one JAR)
-2. Build the `app` module (Wayfar application)
+The active Maven build has one module, `app`; Apache MINA SSHD dependencies are declared
+directly in that module. Keep the wrapper and JDK on the same supported Java version.
 
 ### 3. Run the application
 
-```bash
-./mvnw javafx:run
-```
-
-Or run directly:
 ```bash
 ./mvnw -pl app javafx:run
 ```
@@ -84,11 +73,10 @@ wayfar/
 │           ├── wayfar.css               # Custom styles
 │           ├── app-icon.png
 │           └── tray-icon.png
-├── sshd-bundle/                  # Apache MINA SSHD shaded module
 ├── docs/
 │   ├── SPEC.md                   # Product specification
-│   ├── IMPLEMENTATION_STATUS.md  # Current progress
-│   └── GAP_ANALYSIS.md           # Feature comparison (TODO)
+│   ├── ORIGINAL_PROMPT.md        # Full original requirements
+│   └── GAP_ANALYSIS.md           # Current implementation status
 ├── .agents/                      # AI agent rules
 │   └── rules/
 │       ├── architecture.md
@@ -149,10 +137,10 @@ Wayfar follows a clean, layered architecture:
 
 Import as a Maven project. Make sure your IDE uses JDK 27 and recognizes the module-info.java.
 
-### Running Tests
+### Build and test verification
 
 ```bash
-./mvnw test
+./mvnw verify
 ```
 
 ### Code Style
@@ -175,16 +163,13 @@ Avoid adding dependencies without justification. Prefer JDK built-ins and existi
 ./mvnw -Ppackage clean verify
 ```
 
-This generates:
-- Custom JRE with jlink
-- Native installers with jpackage (DMG, MSI, DEB)
-
-Installers are in `app/target/jpackage/`.
+The current `package` profile prepares runtime dependencies. It does not yet invoke `jlink`
+or `jpackage`; native installer generation remains an M8 deliverable.
 
 ## Milestones
 
-- **M1**: Project skeleton, theme, profile manager, secure storage ✅
-- **M2**: Connection, host key check, session launcher, profile switching (In Progress)
+- **M1**: Project skeleton, theme, profile manager, secure storage (incomplete; see gap analysis)
+- **M2**: Connection, host key check, session launcher, profile switching (incomplete; see gap analysis)
 - **M3**: SSH terminal with copy/paste and resize
 - **M4**: SFTP dual pane, drag and drop, transfer queue
 - **M5**: Path memory, bookmarks, workspaces
@@ -195,7 +180,7 @@ Installers are in `app/target/jpackage/`.
 ## Contributing
 
 1. Read `docs/SPEC.md` and `.agents/rules/*.md`
-2. Check `docs/IMPLEMENTATION_STATUS.md` for current progress
+2. Check `docs/GAP_ANALYSIS.md` for current progress
 3. Work in milestone order
 4. Run the app after each change
 5. Write tests for new features

@@ -2,6 +2,20 @@
 
 ## Technical Stack
 
+### Decision: Add dependencies only for an active implementation need
+**When**: Dependency review, 2026-12-04
+**Rationale**:
+- AtlantaFX Base 3.0.0 is already used for the Primer theme; no duplicate dependency is needed.
+- StagePro is for custom JavaFX stage/window behavior. Current windows use standard JavaFX stages,
+  and no stage behavior requires it yet.
+- ANSI4J parses ANSI control text. JediTermFX is the selected terminal emulator and owns terminal
+  escape-sequence handling; adding a second parser before a concrete integration need risks
+  duplicated behavior and module/startup complexity.
+- Maven Compiler Plugin 3.16.0 replaces 3.14.1 because the latter fails on JDK 27 class files.
+
+**Deferred**: Revisit StagePro for custom window chrome and ANSI4J only if terminal integration
+requires parsing ANSI text outside JediTermFX.
+
 ### Decision: Java 27 with JavaFX 27
 **When**: Project inception  
 **Rationale**:
@@ -23,7 +37,10 @@
 - Full SFTP, PTY, agent forwarding, and tunneling support
 - Better error handling than shelling out to `ssh`/`sftp`
 
-**Trade-off**: SSHD 2.x has split-package issues with JPMS. We work around this by shading SSHD into a single automatic module (`sshd-bundle`).
+**Trade-off**: SSHD 2.x has split-package issues with JPMS. SSHD libraries currently remain on the
+classpath as the unnamed module; the app module uses an explicit `--add-reads` flag. The separate
+`sshd-bundle` directory is not part of the active Maven reactor. Revisit this packaging arrangement
+before producing a jlink runtime.
 
 **Alternatives considered**:
 - JSch: Outdated, abandoned
