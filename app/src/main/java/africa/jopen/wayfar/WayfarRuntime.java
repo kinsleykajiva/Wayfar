@@ -7,14 +7,10 @@ import africa.jopen.wayfar.settings.AppSettings;
 import africa.jopen.wayfar.ui.LoginWindow;
 import africa.jopen.wayfar.ui.ThemeManager;
 import africa.jopen.wayfar.tray.TrayManager;
-import com.dustinredmond.fxtrayicon.FXTrayIcon;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 /**
  * Application runtime that assembles the core services and opens the login window.
@@ -32,25 +28,18 @@ public final class WayfarRuntime {
     private LoginWindow loginWindow;
 
     public WayfarRuntime() {
-        // Load app-level settings
         this.settings = AppSettings.load();
-        
-        // Initialize profile store
-        Path profilesPath = AppPaths.profilesDir();
+
+        // Ensure directories exist
         try {
-            Files.createDirectories(profilesPath);
+            AppPaths.defaultPaths().ensureDirectories();
         } catch (Exception e) {
-            LOG.warn("Could not create profiles directory: {}", profilesPath, e);
+            LOG.warn("Could not create app directories", e);
         }
-        this.profileStore = new ProfileStore(profilesPath);
-        
-        // Initialize known hosts store
-        this.knownHosts = new KnownHostsStore(AppPaths.knownHostsFile());
-        
-        // Initialize secret service
-        this.secrets = SecretService.create(AppPaths.vaultFile());
-        
-        // Theme manager
+
+        this.profileStore = new ProfileStore(AppPaths.defaultProfilesDir());
+        this.knownHosts  = new KnownHostsStore(AppPaths.defaultKnownHostsFile());
+        this.secrets     = SecretService.create(AppPaths.defaultVaultFile());
         this.themeManager = new ThemeManager(settings);
     }
 

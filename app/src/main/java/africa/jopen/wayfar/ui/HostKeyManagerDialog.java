@@ -64,7 +64,7 @@ public final class HostKeyManagerDialog {
 
         TableColumn<KnownHostRecord, String> dateCol = new TableColumn<>("Trusted On");
         dateCol.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().firstSeen == null ? "" : DATE_FMT.format(c.getValue().firstSeen)));
+                c.getValue().firstSeen() == null ? "" : DATE_FMT.format(c.getValue().firstSeen())));
         dateCol.setMaxWidth(150);
 
         table.getColumns().addAll(hostCol, portCol, typeCol, fpCol, dateCol);

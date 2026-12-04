@@ -26,7 +26,7 @@ public class AppSettings {
     public Map<String, String> windowBounds = new LinkedHashMap<>();
     public WindowBoundsData mainWindowBounds;
 
-    private static final Path SETTINGS_FILE = AppPaths.settingsFile();
+    private static final Path SETTINGS_FILE = AppPaths.defaultSettingsFile();
 
     public static AppSettings load() {
         AppSettings s = Json.read(SETTINGS_FILE, AppSettings.class, null);

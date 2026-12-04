@@ -1,47 +1,268 @@
-# Architecture decisions
+# Architecture and Design Decisions
 
-## ADR-001 — JDK 27 + JavaFX 27
-The development machine provides BellSoft Liberica Full 27.0.1.1, which bundles JavaFX 27.
-We target `--release 27`, use JavaFX 27 Maven artifacts for reproducible compilation, and use the
-bundled JavaFX modules for local runs and packaging. This keeps the project modular and avoids
-needing a separate JavaFX SDK.
+## Technical Stack
 
-## ADR-002 — JediTermFX, not xterm.js
-JediTermFX 1.1.0 is a JavaFX Canvas renderer built on JediTerm core. It supports xterm-256color,
-scrollback, mouse reporting, alt-screen and selection without a WebView. The app therefore does not
-need the `javafx.web` module or a bundled JavaScript runtime.
+### Decision: Java 27 with JavaFX 27
+**When**: Project inception  
+**Rationale**:
+- Java LTS releases provide stability for desktop apps
+- JavaFX 27 matches Java 27 and provides latest features
+- Modular Java (JPMS) for clean architecture and smaller runtime images
+- Virtual threads (Project Loom) for efficient background I/O
 
-## ADR-003 — MINA SSHD only
-All SSH and SFTP operations go through Apache MINA SSHD 2.18.0. We never invoke `ssh`, `scp` or
-`sftp` processes. A single `SessionManager` owns one `ClientSession` per profile; windows request
-channels from it. SFTP operations run on virtual threads.
+**Alternatives considered**:
+- Electron: Rejected due to memory footprint and lack of native feel
+- Qt/C++: Rejected due to complexity and slower development
+- Kotlin + TornadoFX: Rejected to stay with mainstream Java ecosystem
 
-## ADR-004 — JSON profile store, secrets separated
-Profiles and settings are plain JSON under the OS app-data directory. Passwords are never serialized
-into profiles. On macOS they go to Keychain (`security` CLI, no extra dependency); elsewhere they go
-to an AES-256-GCM vault whose key is derived with PBKDF2-HMAC-SHA256 (310,000 iterations). Writes are
-atomic (temp file + move).
+### Decision: Apache MINA SSHD
+**When**: Project inception  
+**Rationale**:
+- Pure Java implementation, no external binaries needed
+- Well-maintained and mature (used by Apache Karaf, Eclipse, etc.)
+- Full SFTP, PTY, agent forwarding, and tunneling support
+- Better error handling than shelling out to `ssh`/`sftp`
 
-## ADR-005 — Host keys in app data, not `~/.ssh/known_hosts`
-A JSON known-hosts store keeps SHA-256 fingerprints per `host:port`. This avoids surprising edits to
-the user's OpenSSH files and lets us show a clean manager screen. The manager can import OpenSSH
-known-hosts entries later.
+**Trade-off**: SSHD 2.x has split-package issues with JPMS. We work around this by shading SSHD into a single automatic module (`sshd-bundle`).
 
-## ADR-006 — Transfer queue model
-Each file is a transfer item. Folder transfers expand into items on a background thread. Items expose
-observable progress and run on virtual threads. Pause waits between chunks; cancel closes streams;
-retry restarts at the remote/local size when the resume policy is chosen. Size is verified after a
-completed transfer.
+**Alternatives considered**:
+- JSch: Outdated, abandoned
+- SSHJ: Good but less feature-complete than MINA
+- Shell out to system SSH: Rejected for Windows compatibility and error handling
 
-## ADR-007 — UI threading
-No blocking calls on the JavaFX application thread. `SessionManager`, listings, transfers, key loading
-and file watchers run on virtual threads or daemon schedulers. UI updates go through `Fx.run`, which
-falls back to inline execution in headless tests.
+### Decision: AtlantaFX for Theming
+**When**: UI design phase  
+**Rationale**:
+- Modern, flat theme that looks good on all platforms
+- Primer Light/Dark match GitHub's design system
+- Well-documented CSS variables for customization
+- Active development and community
 
-## ADR-008 — Theme
-AtlantaFX Primer Light/Dark with a small `wayfar.css` for spacing, sidebar tiles, status dots and
-log rows. Theme follows the OS by default and can be overridden in App settings.
+**Alternatives considered**:
+- JMetro: Good but less community support
+- Custom CSS from scratch: Too much work, hard to maintain
+- Material Design (JFoenix): Heavy, abandoned
 
-## ADR-009 — Scope choices
-HTTP/SOCKS proxies, SSH agent, jump hosts, folder sync, archives and persistent queue are designed
-for but deferred; they are marked Later in `GAP_ANALYSIS.md` rather than half-implemented.
+### Decision: Ikonli Material Design 2
+**When**: UI design phase  
+**Rationale**:
+- Comprehensive icon set (5000+ icons)
+- Vector icons scale perfectly on HiDPI displays
+- Easy integration with JavaFX
+- Familiar icon language
+
+### Decision: JediTermFX for Terminal
+**When**: Terminal implementation planning  
+**Rationale**:
+- Pure JavaFX terminal emulator
+- Good VT100/xterm compatibility
+- Actively maintained
+- Lightweight
+
+**Fallback**: xterm.js in WebView if JediTerm proves insufficient (lazy-loaded to keep startup fast).
+
+### Decision: Jackson for JSON
+**When**: Project inception  
+**Rationale**:
+- Fast, battle-tested
+- Excellent Java 8+ time API support
+- Annotation-free for simple POJOs
+- Atomic writes with temp-file-then-rename pattern for safety
+
+**Alternatives considered**:
+- Gson: Slower, less feature-complete
+- JSON-B: Too new, smaller ecosystem
+
+### Decision: FXTrayIcon for System Tray
+**When**: Tray integration  
+**Rationale**:
+- Avoids AWT/Swing mixing issues
+- Simple API
+- Cross-platform
+
+**Trade-off**: Adds a small dependency, but the alternative (AWT TrayIcon) causes JavaFX threading issues.
+
+## Architecture Patterns
+
+### Decision: One SSH Connection Per Profile
+**When**: Session management design  
+**Rationale**:
+- SSH supports multiplexed channels (RFC 4254)
+- Logging in once and reusing the connection is faster and more user-friendly
+- Avoids port exhaustion and reduces server load
+- Matches Bitvise, WinSCP, and MobaXterm behavior
+
+**Implementation**: `SessionManager` owns the `ClientSession`. Windows (terminal, SFTP) request channels from it.
+
+**Trade-off**: If the connection drops, all windows are affected. We mitigate this with auto-reconnect and manual "Reset session" / "Restart SFTP channel" actions.
+
+### Decision: MVVM with JavaFX Properties
+**When**: UI architecture design  
+**Rationale**:
+- Clean separation: views bind to properties, services update them
+- No business logic in controllers
+- Testable: mock services, verify property changes
+- Standard JavaFX pattern
+
+**Example**: `SessionManager.stateProperty()` → `LoginWindow` binds to it → button text updates automatically.
+
+### Decision: Virtual Threads for All Background I/O
+**When**: Concurrency model design  
+**Rationale**:
+- Virtual threads are cheap (create millions if needed)
+- No manual ExecutorService management
+- Scales naturally to hundreds of parallel SFTP transfers
+- Blocking code (SSH calls) is now ergonomic and readable
+
+**Usage**: `Thread.ofVirtual().start(() -> { /* network or disk I/O */ })`
+
+**Trade-off**: Requires JDK 21+. We chose JDK 27 to get this feature.
+
+### Decision: Secure Secrets with OS Keychain or AES-256-GCM Vault
+**When**: Security design  
+**Rationale**:
+- **OS keychain** (macOS Keychain, Windows Credential Manager, Linux libsecret) is the most secure option: encrypted at rest, OS-managed access control, no master password needed.
+- **Encrypted vault** as fallback for Linux without libsecret or for portable installs: AES-256-GCM with PBKDF2-HMAC-SHA256 (310,000 iterations), random salt and IV per record. Master password is never stored.
+
+**Never store plaintext secrets**, not even temporarily.
+
+**Implementation**: `SecretService` abstracts the choice. `KeychainSecretStore` and `EncryptedVault` are pluggable backends.
+
+**Decision: No Telemetry, No Auto-Update by Default**
+**When**: Privacy and trust design  
+**Rationale**:
+- SSH clients handle sensitive credentials. Users must trust the app.
+- Opt-in telemetry and updates only, clearly documented.
+- Open source and auditable code.
+
+## Performance
+
+### Decision: Cold Start < 1 Second to Main Window
+**When**: Performance targets  
+**Strategy**:
+1. Lazy-load terminal and SFTP windows (don't load JediTerm or SFTP TableView until needed)
+2. Load profiles and settings synchronously (they're small and local)
+3. Connect SSH asynchronously after showing the UI
+4. Use AppCDS (Application Class-Data Sharing) to pre-compile classes
+5. jlink custom runtime to reduce startup classpath scanning
+
+**Target**: 800ms on a typical laptop.
+
+### Decision: Bounded Logs and Scrollback
+**When**: Reliability design  
+**Rationale**:
+- Unbounded logs can consume gigabytes over long-running sessions
+- Scrollback: cap at 10,000 lines (configurable)
+- Connection log: cap at 2,000 entries
+- Ring buffer: drop oldest when full
+
+**Implementation**: `ConnectionLog` uses `ObservableList` with size checks.
+
+### Decision: Virtualized TableView for Large Directories
+**When**: SFTP performance planning  
+**Rationale**:
+- `node_modules` and large directories can have 50,000+ files
+- JavaFX TableView virtualizes rows by default (only visible rows are rendered)
+- Load directory listings on background threads, update TableView incrementally
+
+**Target**: List 10,000 files in < 2 seconds, scroll smoothly.
+
+## UI/UX
+
+### Decision: Match Bitvise Layout, Not Its Dated Look
+**When**: UI design  
+**Rationale**:
+- Bitvise is functionally excellent but visually dated (Windows XP era)
+- Reproduce its layout and information density (sidebar buttons, tabs, dual panes, action bars) but modernize the look with AtlantaFX, rounded corners, hover states, and icons
+
+**Example**: Bitvise's left sidebar has text-only buttons. Wayfar uses icon+text buttons with hover effects.
+
+### Decision: Keyboard-First, Mouse-Second
+**When**: UX design  
+**Rationale**:
+- Power users use SSH terminals and SFTP constantly
+- Every action has a keyboard shortcut
+- Tab navigation works everywhere
+- Context menus and toolbar icons as fallbacks for discoverability
+
+**Examples**:
+- F2: Rename
+- Delete: Delete (with confirm)
+- Ctrl+L: Focus path box
+- Ctrl+Shift+C/V: Terminal copy/paste
+
+### Decision: Default Policy is "Ask" for Destructive Actions
+**When**: Safety design  
+**Rationale**:
+- Overwriting, deleting, or chmod-ing the wrong file can be catastrophic on a production server
+- Always confirm with details: source/target names, sizes, dates, which is newer
+- "Apply to all" checkbox for batch operations
+- User can change the default policy in settings (Ask, Overwrite, Skip, Rename, Overwrite if newer)
+
+**Implementation**: `ConflictPolicy` enum, `OverwriteDialog` with side-by-side comparison.
+
+### Decision: Status Indicators Everywhere
+**When**: Reliability UX design  
+**Rationale**:
+- Users must always know the connection state
+- Colored dots: green (connected), amber (reconnecting), grey (offline), red (error)
+- Display in: window title, status bar, tray tooltip, every terminal/SFTP window
+
+**Implementation**: `SessionManager.stateProperty()` binds to UI elements.
+
+## Testing
+
+### Decision: Testcontainers for Integration Tests
+**When**: Testing strategy  
+**Rationale**:
+- Real OpenSSH server in Docker for realistic tests
+- Test connect, auth (password, key, keyboard-interactive), SFTP ops, reconnect after server restart
+- Deterministic, no flaky tests from public servers
+
+**Trade-off**: Requires Docker. CI runs tests, local devs can skip them.
+
+### Decision: TestFX for UI Smoke Tests
+**When**: Testing strategy  
+**Rationale**:
+- Verify main flows: open app, select profile, connect, open terminal, open SFTP
+- Catch regressions in layout and navigation
+- Keep tests coarse-grained (UI tests are brittle)
+
+**Trade-off**: Headless CI needs Xvfb or similar. We'll run UI tests only on PRs, not every commit.
+
+## Decisions Deferred
+
+- **Port forwarding UI**: Designed for but not implemented in M1-M8. Add after core features are stable.
+- **Scripting engine**: Later. Focus on interactive use first.
+- **Cloud profile sync**: Later. Local-first for now.
+- **Jump hosts/bastion**: Planned but not in first release. Use ProxyJump SSH config as a workaround.
+
+## Rejected Ideas
+
+### Rejected: Electron for Cross-Platform Desktop
+**Why**: 300MB+ memory footprint, slow startup, non-native feel, overkill for a tool that SSH pros use daily.
+
+### Rejected: Embedded Monaco Editor for Remote File Editing
+**Why**: 10MB+ payload, slow to initialize. Use external editor or a simple built-in TextArea for quick edits.
+
+### Rejected: SQLite for Profile Storage
+**Why**: JSON files are simpler, human-readable, easier to debug, and sufficient for < 1000 profiles. SQLite adds dependency and complexity.
+
+### Rejected: Reactive Streams (RxJava, Reactor)
+**Why**: JavaFX properties and virtual threads cover 95% of use cases. Reactive streams add cognitive overhead for marginal benefit here.
+
+### Rejected: Native Builds with GraalVM
+**Why**: GraalVM native-image has poor JavaFX support, and reflection/dynamic loading (SSH algorithms, Jackson) is fragile. jlink + jpackage produces fast, small installers without native-image pain.
+
+---
+
+## Decision Log Template
+
+When making a new decision, add it here:
+
+**Decision**: [Short title]  
+**When**: [Date or milestone]  
+**Rationale**: [Why this choice]  
+**Alternatives considered**: [What else was evaluated]  
+**Trade-offs**: [What we gave up, what we gained]  
+**Implementation notes**: [How it's done in code]

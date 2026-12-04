@@ -11,6 +11,10 @@ public class KnownHostRecord {
     public String fingerprint = "";
     public Instant addedAt = Instant.now();
 
+    /** Alias kept for display code that uses the name firstSeen. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Instant firstSeen() { return addedAt; }
+
     public String hostPort() {
         String h = host.contains(":") ? "[" + host + "]" : host;
         return h + ":" + port;

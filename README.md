@@ -1,0 +1,218 @@
+# Wayfar
+
+**Modern SSH and SFTP client for desktop**
+
+A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspired by Bitvise SSH Client. Wayfar combines professional-grade SSH features with a clean, modern UI.
+
+## Features
+
+### Current (M1 - Foundation)
+- ✅ Profile management with secure credential storage
+- ✅ SSH connection with password, public key, keyboard-interactive, and agent authentication
+- ✅ Host key verification with known_hosts store
+- ✅ Proxy support (HTTP CONNECT, SOCKS5)
+- ✅ Modern light/dark themes (AtlantaFX Primer)
+- ✅ System tray integration
+- ✅ Connection log with color-coded messages
+
+### Planned
+- SSH terminal with full VT100/xterm-256color support, copy/paste, tabs
+- Dual-pane SFTP with drag-and-drop, transfer queue, resume
+- Edit remote files in place with auto-upload
+- Path memory, bookmarks, and folder-pair workspaces
+- Auto-reconnect with exponential backoff
+- Server actions panel for one-click commands
+
+## Requirements
+
+- **Java**: JDK 27 or newer (tested with Liberica Full JDK 27.0.1.1)
+- **Maven**: 3.9+ (wrapper included)
+- **OS**: macOS, Windows, or Linux
+
+## Build
+
+### 1. Set JAVA_HOME
+
+```bash
+export JAVA_HOME=/path/to/jdk-27
+```
+
+For macOS with Liberica:
+```bash
+export JAVA_HOME=/Users/xuser/Library/Java/JavaVirtualMachines/liberica-full-27.0.1.1
+```
+
+### 2. Build the project
+
+```bash
+./mvnw clean package -DskipTests
+```
+
+This will:
+1. Build the `sshd-bundle` module (shades Apache MINA SSHD into one JAR)
+2. Build the `app` module (Wayfar application)
+
+### 3. Run the application
+
+```bash
+./mvnw javafx:run
+```
+
+Or run directly:
+```bash
+./mvnw -pl app javafx:run
+```
+
+## Project Structure
+
+```
+wayfar/
+├── app/                          # Main application module
+│   ├── src/main/java/
+│   │   ├── module-info.java
+│   │   └── africa/jopen/wayfar/
+│   │       ├── WayfarApp.java           # Entry point
+│   │       ├── WayfarRuntime.java       # App lifecycle
+│   │       ├── profile/                 # Profile & secrets
+│   │       ├── session/                 # SSH session management
+│   │       ├── ui/                      # JavaFX UI
+│   │       ├── settings/                # App settings
+│   │       ├── tray/                    # System tray
+│   │       └── ...
+│   └── src/main/resources/
+│       └── africa/jopen/wayfar/ui/
+│           ├── wayfar.css               # Custom styles
+│           ├── app-icon.png
+│           └── tray-icon.png
+├── sshd-bundle/                  # Apache MINA SSHD shaded module
+├── docs/
+│   ├── SPEC.md                   # Product specification
+│   ├── IMPLEMENTATION_STATUS.md  # Current progress
+│   └── GAP_ANALYSIS.md           # Feature comparison (TODO)
+├── .agents/                      # AI agent rules
+│   └── rules/
+│       ├── architecture.md
+│       ├── ui.md
+│       ├── ssh-sftp.md
+│       ├── security.md
+│       └── reliability.md
+├── pom.xml                       # Parent POM
+└── README.md
+```
+
+## Architecture
+
+Wayfar follows a clean, layered architecture:
+
+- **UI Layer**: JavaFX controllers and views
+- **Session Layer**: SSH connection management, multiplexed channels
+- **Profile Layer**: Profile storage, secrets vault
+- **Settings Layer**: App configuration
+- **Utilities**: JSON, FX threading, paths
+
+### Key Design Principles
+
+1. **Never block the UI thread**: All network, disk, and crypto operations run on background threads (virtual threads)
+2. **One SSH connection per profile**: All windows (terminal, SFTP) share a single multiplexed SSH session
+3. **Secure by default**: Credentials stored in OS keychain (macOS Keychain, Windows Credential Manager) or AES-256-GCM encrypted vault
+4. **Fail-safe**: Atomic config saves, bounded logs, reconnect logic, crash recovery
+5. **Fast startup**: Target < 1 second to main window (lazy-load terminal and SFTP)
+
+## Keyboard Shortcuts
+
+| Action | Shortcut |
+|--------|----------|
+| Save profile | `Cmd+S` / `Ctrl+S` |
+| New terminal | `Cmd+T` / `Ctrl+T` |
+| New SFTP window | `Cmd+Shift+F` / `Ctrl+Shift+F` |
+| Settings | `Cmd+,` / `Ctrl+,` |
+
+## Configuration
+
+### Application Data Locations
+
+- **macOS**: `~/Library/Application Support/Wayfar/`
+- **Windows**: `%APPDATA%\Wayfar\`
+- **Linux**: `~/.local/share/wayfar/`
+
+### Files
+
+- `config/profiles.json` - Saved profiles (no secrets)
+- `config/settings.json` - App settings
+- `config/known_hosts.json` - SSH host keys
+- `config/vault.json` - Encrypted secrets vault (if not using OS keychain)
+- `cache/edit/` - Temporary files for edit-in-place
+
+## Development
+
+### IDE Setup
+
+Import as a Maven project. Make sure your IDE uses JDK 27 and recognizes the module-info.java.
+
+### Running Tests
+
+```bash
+./mvnw test
+```
+
+### Code Style
+
+- Follow existing code style (4 spaces, no tabs)
+- Keep classes focused and single-purpose
+- Document public APIs with Javadoc
+- Prefer composition over inheritance
+- Use Java records for immutable data classes
+
+### Adding Dependencies
+
+Avoid adding dependencies without justification. Prefer JDK built-ins and existing libraries. Document *why* a new dependency is needed in `docs/DECISIONS.md`.
+
+## Packaging
+
+### Create installers
+
+```bash
+./mvnw -Ppackage clean verify
+```
+
+This generates:
+- Custom JRE with jlink
+- Native installers with jpackage (DMG, MSI, DEB)
+
+Installers are in `app/target/jpackage/`.
+
+## Milestones
+
+- **M1**: Project skeleton, theme, profile manager, secure storage ✅
+- **M2**: Connection, host key check, session launcher, profile switching (In Progress)
+- **M3**: SSH terminal with copy/paste and resize
+- **M4**: SFTP dual pane, drag and drop, transfer queue
+- **M5**: Path memory, bookmarks, workspaces
+- **M6**: Edit-in-place with auto-upload
+- **M7**: Tray, health monitor, auto-reconnect, notifications
+- **M8**: Polish, startup optimization, packaging
+
+## Contributing
+
+1. Read `docs/SPEC.md` and `.agents/rules/*.md`
+2. Check `docs/IMPLEMENTATION_STATUS.md` for current progress
+3. Work in milestone order
+4. Run the app after each change
+5. Write tests for new features
+6. Update documentation
+
+## License
+
+TBD
+
+## Credits
+
+- **AtlantaFX** - Modern JavaFX theme
+- **Apache MINA SSHD** - SSH/SFTP protocol library
+- **Ikonli** - Material Design icons
+- **JediTermFX** - Terminal emulator
+- **FXTrayIcon** - System tray integration
+
+---
+
+Built with ❤️ using Java and JavaFX.

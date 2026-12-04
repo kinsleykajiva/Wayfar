@@ -1,5 +1,6 @@
 package africa.jopen.wayfar.ui;
 
+import africa.jopen.wayfar.AppPaths;
 import africa.jopen.wayfar.Fx;
 import africa.jopen.wayfar.WayfarRuntime;
 import africa.jopen.wayfar.profile.AuthMethod;
@@ -9,25 +10,21 @@ import africa.jopen.wayfar.profile.SecretService;
 import africa.jopen.wayfar.session.ConnectionLog;
 import africa.jopen.wayfar.session.KnownHostsStore;
 import africa.jopen.wayfar.session.SessionManager;
-import africa.jopen.wayfar.session.SessionState;
 import africa.jopen.wayfar.settings.AppSettings;
-import africa.jopen.wayfar.settings.WindowBounds;
+import africa.jopen.wayfar.settings.WindowBoundsData;
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Text;
-import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -561,9 +558,9 @@ public class LoginWindow {
             connectionLog,
             knownHosts,
             secrets,
-            (host, fingerprint) -> {
-                // Host key prompter
-                return FxPrompts.confirmHostKey(host, fingerprint);
+            context -> {
+                // Host key prompter — context has host, port, keyType, fingerprint, stored, changed
+                return FxPrompts.confirmHostKey(context.host(), context.fingerprint());
             },
             (title, message, secret) -> {
                 // Interactive prompt
@@ -685,7 +682,7 @@ public class LoginWindow {
 
     private void openTerminal() {
         if (!isLoggedIn || sessionManager == null) {
-            Dialogs.warn("Not Connected", "Please connect to a server first.", "");
+            Dialogs.warnText("Not Connected", "Please connect to a server first.", "");
             return;
         }
 
@@ -695,7 +692,7 @@ public class LoginWindow {
 
     private void openSftp() {
         if (!isLoggedIn || sessionManager == null) {
-            Dialogs.warn("Not Connected", "Please connect to a server first.", "");
+            Dialogs.warnText("Not Connected", "Please connect to a server first.", "");
             return;
         }
 
@@ -709,21 +706,21 @@ public class LoginWindow {
     }
 
     private void showAppSettings() {
-        new SettingsDialog(settings, runtime).show();
+        SettingsDialog.show(stage, settings, new AppSettings.Store(), AppPaths.defaultPaths(), secrets, profileStore);
     }
 
     private void showProxySettings() {
-        new ProxyDialog(activeProfile.proxy).showAndWait().ifPresent(proxy -> {
-            activeProfile.proxy = proxy;
-        });
+        ProxyDialog.show(stage, activeProfile, secrets);
     }
 
     private void showHostKeyManager() {
-        new HostKeyManagerDialog(knownHosts).show();
+        HostKeyManagerDialog.show(stage, knownHosts);
     }
 
     private void showClientKeyManager() {
-        new ClientKeyManagerDialog().show();
+        ClientKeyManagerDialog.show(stage, AppPaths.defaultPaths(), activeProfile, sessionManager, path -> {
+            activeProfile.privateKeyPath = path.toString();
+        });
     }
 
     public void shutdown() {

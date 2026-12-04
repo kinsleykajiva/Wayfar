@@ -26,12 +26,23 @@ public final class Dialogs {
         info(null, title, message);
     }
 
-    public static void warn(String title, String message, String details) {
-        warn(null, title, message);
+    /** Warn with no owner window; details is shown in a text expander if non-blank. */
+    public static void warnText(String title, String message, String details) {
+        Alert a = alert(Alert.AlertType.WARNING, null, title, message);
+        if (details != null && !details.isBlank()) {
+            TextArea ta = new TextArea(details);
+            ta.setEditable(false); ta.setWrapText(false);
+            ta.setMaxWidth(Double.MAX_VALUE); ta.setMaxHeight(Double.MAX_VALUE);
+            GridPane.setVgrow(ta, Priority.ALWAYS); GridPane.setHgrow(ta, Priority.ALWAYS);
+            GridPane pane = new GridPane(); pane.setMaxWidth(Double.MAX_VALUE);
+            pane.add(new Label("Details:"), 0, 0); pane.add(ta, 0, 1);
+            a.getDialogPane().setExpandableContent(pane);
+        }
+        a.showAndWait();
     }
 
     public static void error(String title, String message, String details) {
-        error(null, title, message, details != null ? new Exception(details) : null);
+        error(null, title, message, details != null && !details.isBlank() ? new Exception(details) : null);
     }
 
     public static boolean confirm(String title, String message) {
