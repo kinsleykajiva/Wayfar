@@ -16,24 +16,21 @@ import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 /**
- * Main login window matching the Bitvise Login screen layout.
- * Shows profile switcher, Login tab, Options, Terminal, SFTP tabs,
- * sidebar with large icon buttons, and connection log at the bottom.
+ * Main profile and connection window. It keeps connection setup central and
+ * exposes session actions only after a successful login.
  */
 public class LoginWindow {
-    private static final Logger LOG = LoggerFactory.getLogger(LoginWindow.class);
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final Stage stage;
@@ -51,10 +48,15 @@ public class LoginWindow {
     // UI Components
     private ComboBox<Profile> profilePicker;
     private Label profileHeader;
+    private Label profileSubtitle;
+    private Circle profileColorDot;
     private TabPane tabs;
-    private Button sidebarSaveBtn, sidebarSaveAsBtn, sidebarTerminalBtn, sidebarSftpBtn;
+    private Button terminalBtn, sftpBtn;
     private Button loginBtn, exitBtn;
     private TextArea logArea;
+    private TitledPane logPane;
+    private Label connectionStateLabel;
+    private Circle connectionStateDot;
 
     // Login tab fields
     private TextField hostField, portField, usernameField;
@@ -62,6 +64,7 @@ public class LoginWindow {
     private CheckBox storePasswordCheck, keyboardInteractiveFallbackCheck;
     private PasswordField passwordField;
     private ComboBox<String> elevationCombo;
+    private TextArea notesArea;
     
     // Current logged-in state
     private boolean isLoggedIn = false;
@@ -89,25 +92,17 @@ public class LoginWindow {
     public void show() {
         BorderPane root = new BorderPane();
         root.getStyleClass().add("login-window");
-
-        // Top: Profile header + links
         root.setTop(buildTopBar());
-
-        // Center: Sidebar + TabPane
-        HBox center = new HBox(10);
-        center.getStyleClass().add("main-content");
-        center.getChildren().addAll(buildSidebar(), buildTabPane());
-        HBox.setHgrow(buildTabPane(), Priority.ALWAYS);
-        root.setCenter(center);
-
-        // Bottom: Connection log + buttons
+        root.setCenter(buildTabPane());
         root.setBottom(buildBottomPane());
 
-        Scene scene = new Scene(root, 980, 720);
+        Scene scene = new Scene(root, 1100, 760);
         scene.getStylesheets().add(getClass().getResource("/africa/jopen/wayfar/ui/wayfar.css").toExternalForm());
 
         stage.setScene(scene);
         stage.setTitle("Wayfar - " + activeProfile.name);
+        stage.setMinWidth(980);
+        stage.setMinHeight(680);
         
         // Restore window bounds
         WindowBoundsData bounds = settings.mainWindowBounds;
@@ -134,80 +129,100 @@ public class LoginWindow {
     }
 
     private HBox buildTopBar() {
-        HBox top = new HBox(15);
-        top.setPadding(new Insets(10, 15, 5, 15));
+        HBox top = new HBox(12);
+        top.setPadding(new Insets(12, 20, 12, 20));
         top.setAlignment(Pos.CENTER_LEFT);
+        top.getStyleClass().add("wayfar-header");
 
-        // Profile picker
+        Label brand = new Label("WAYFAR");
+        brand.getStyleClass().add("brand-mark");
+        Label brandCaption = new Label("SSH CLIENT");
+        brandCaption.getStyleClass().add("brand-caption");
+        VBox brandBlock = new VBox(1, brand, brandCaption);
+
+        Separator divider = new Separator(Orientation.VERTICAL);
+        divider.setPrefHeight(32);
+
         profilePicker = new ComboBox<>();
         profilePicker.getItems().addAll(profileStore.loadAll());
         profilePicker.setValue(activeProfile);
         profilePicker.setPromptText("Select profile");
         profilePicker.getStyleClass().add("profile-picker");
+        profilePicker.setCellFactory(list -> profileCell());
+        profilePicker.setButtonCell(profileCell());
+        profilePicker.setPrefWidth(220);
         profilePicker.setOnAction(e -> switchProfile(profilePicker.getValue()));
 
-        // Profile header label (bold name)
         profileHeader = new Label("Profile: " + activeProfile.name);
         profileHeader.getStyleClass().add("profile-header");
+        profileSubtitle = new Label();
+        profileSubtitle.getStyleClass().add("muted");
+        profileColorDot = new Circle(6);
+        updateProfileSummary();
+        VBox profileSummary = new VBox(2, profileHeader, profileSubtitle);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        // Top-right links
-        Hyperlink popupSettingsLink = new Hyperlink("Popup settings");
-        popupSettingsLink.setOnAction(e -> showProfileSettings());
+        MenuButton profileActions = new MenuButton("Profile");
+        profileActions.setGraphic(Icons.icon(Icons.ACCOUNT, 15));
+        profileActions.getStyleClass().add("header-action");
+        MenuItem newProfile = new MenuItem("New profile", Icons.icon(Icons.PLUS, 15));
+        newProfile.setOnAction(e -> newProfile());
+        MenuItem duplicateProfile = new MenuItem("Duplicate current profile…", Icons.icon(Icons.SAVE_AS, 15));
+        duplicateProfile.setOnAction(e -> saveProfileAs());
+        MenuItem deleteProfile = new MenuItem("Delete current profile…", Icons.icon(Icons.DELETE, 15));
+        deleteProfile.setOnAction(e -> deleteProfile());
+        profileActions.getItems().addAll(newProfile, duplicateProfile, new SeparatorMenuItem(), deleteProfile);
+        Button saveProfile = new Button("Save", Icons.icon(Icons.SAVE, 15));
+        saveProfile.setTooltip(new Tooltip("Save current profile"));
+        saveProfile.setAccessibleText("Save current profile");
+        saveProfile.getStyleClass().add("header-action");
+        saveProfile.setOnAction(e -> saveProfile());
+        Button profileSettings = new Button("Profile settings");
+        profileSettings.setGraphic(Icons.icon(Icons.EDIT, 15));
+        profileSettings.getStyleClass().add("header-action");
+        profileSettings.setOnAction(e -> showProfileSettings());
+        Button appSettings = new Button("Settings");
+        appSettings.setGraphic(Icons.icon(Icons.SETTINGS, 15));
+        appSettings.getStyleClass().add("header-action");
+        appSettings.setOnAction(e -> showAppSettings());
 
-        Hyperlink appSettingsLink = new Hyperlink("App settings");
-        appSettingsLink.setOnAction(e -> showAppSettings());
-
-        top.getChildren().addAll(
-            profilePicker,
-            profileHeader,
-            spacer,
-            popupSettingsLink,
-            new Separator(Orientation.VERTICAL),
-            appSettingsLink
-        );
+        top.getChildren().addAll(brandBlock, divider, profileColorDot, profileSummary, profilePicker,
+                spacer, profileActions, saveProfile, profileSettings, appSettings);
 
         return top;
     }
 
-    private VBox buildSidebar() {
-        VBox sidebar = new VBox(10);
-        sidebar.setPadding(new Insets(10));
-        sidebar.getStyleClass().add("sidebar");
-        sidebar.setPrefWidth(140);
-
-        // Large icon buttons
-        sidebarSaveBtn = createSidebarButton(Icons.SAVE, "Save profile", this::saveProfile);
-        sidebarSaveAsBtn = createSidebarButton(Icons.SAVE_AS, "Save profile as", this::saveProfileAs);
-        sidebarTerminalBtn = createSidebarButton(Icons.TERMINAL, "New terminal console", this::openTerminal);
-        sidebarSftpBtn = createSidebarButton(Icons.FOLDER_OPEN, "New SFTP window", this::openSftp);
-
-        // Terminal and SFTP buttons are disabled until logged in
-        sidebarTerminalBtn.setDisable(true);
-        sidebarSftpBtn.setDisable(true);
-
-        sidebar.getChildren().addAll(
-            sidebarSaveBtn,
-            sidebarSaveAsBtn,
-            new Separator(),
-            sidebarTerminalBtn,
-            sidebarSftpBtn
-        );
-
-        return sidebar;
+    private ListCell<Profile> profileCell() {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(Profile profile, boolean empty) {
+                super.updateItem(profile, empty);
+                if (empty || profile == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    Label name = new Label(profile.name);
+                    Label target = new Label(profile.host == null || profile.host.isBlank()
+                            ? "Not configured" : profile.target());
+                    target.getStyleClass().add("muted");
+                    VBox labels = new VBox(1, name, target);
+                    setText(null);
+                    setGraphic(new HBox(8, colorDot(profile.colorTag, 9), labels));
+                }
+            }
+        };
     }
 
-    private Button createSidebarButton(org.kordamp.ikonli.Ikon icon, String text, Runnable action) {
-        Button btn = new Button(text);
-        btn.setGraphic(Icons.icon(icon, 32));
-        btn.setContentDisplay(ContentDisplay.TOP);
-        btn.setAlignment(Pos.CENTER);
-        btn.setMaxWidth(Double.MAX_VALUE);
-        btn.getStyleClass().add("sidebar-button");
-        btn.setOnAction(e -> action.run());
-        return btn;
+    private Node colorDot(String value, double radius) {
+        Circle dot = new Circle(radius);
+        try {
+            dot.setFill(Color.web(value == null || value.isBlank() ? "#4f8cff" : value));
+        } catch (IllegalArgumentException ignored) {
+            dot.setFill(Color.web("#4f8cff"));
+        }
+        return dot;
     }
 
     private TabPane buildTabPane() {
@@ -231,96 +246,109 @@ public class LoginWindow {
         Tab tab = new Tab("Login");
         tab.setGraphic(Icons.icon(Icons.SERVER, 16));
 
-        VBox content = new VBox(15);
-        content.setPadding(new Insets(15));
+        VBox content = new VBox(18);
+        content.setPadding(new Insets(22, 28, 18, 28));
+        content.setAlignment(Pos.TOP_CENTER);
         content.getStyleClass().add("login-tab");
 
+        Label heading = new Label("Connect to a server");
+        heading.getStyleClass().add("screen-heading");
+        Label subtitle = new Label("Choose a saved profile or enter the SSH connection details.");
+        subtitle.getStyleClass().add("screen-subtitle");
+        VBox intro = new VBox(3, heading, subtitle);
+
         // Server group
-        GridPane serverGroup = new GridPane();
-        serverGroup.setHgap(10);
-        serverGroup.setVgap(10);
-        serverGroup.getStyleClass().add("form-group");
-
+        VBox serverGroup = new VBox(12);
+        serverGroup.getStyleClass().add("section-card");
         Label serverLabel = new Label("Server");
-        serverLabel.getStyleClass().add("group-title");
-        serverGroup.add(serverLabel, 0, 0, 2, 1);
-
-        serverGroup.add(new Label("Host:"), 0, 1);
+        serverLabel.getStyleClass().add("section-title");
+        Label serverHint = new Label("Where should Wayfar connect?");
+        serverHint.getStyleClass().add("muted");
         hostField = new TextField();
-        hostField.setPromptText("example.com");
-        serverGroup.add(hostField, 1, 1);
-
-        serverGroup.add(new Label("Port:"), 0, 2);
+        hostField.setPromptText("hostname or IP address");
+        hostField.setPrefColumnCount(30);
         portField = new TextField("22");
-        portField.setPrefColumnCount(6);
-        serverGroup.add(portField, 1, 2);
+        portField.setPrefColumnCount(7);
+        HBox hostRow = labelledField("Host name", hostField);
+        HBox portRow = labelledField("Port", portField);
+        serverGroup.getChildren().addAll(serverLabel, serverHint, hostRow, portRow);
 
         // Authentication group
-        GridPane authGroup = new GridPane();
-        authGroup.setHgap(10);
-        authGroup.setVgap(10);
-        authGroup.getStyleClass().add("form-group");
-
+        VBox authGroup = new VBox(12);
+        authGroup.getStyleClass().add("section-card");
         Label authLabel = new Label("Authentication");
-        authLabel.getStyleClass().add("group-title");
-        authGroup.add(authLabel, 0, 0, 2, 1);
-
-        authGroup.add(new Label("Username:"), 0, 1);
+        authLabel.getStyleClass().add("section-title");
+        Label authHint = new Label("How should Wayfar authenticate?");
+        authHint.getStyleClass().add("muted");
         usernameField = new TextField();
-        usernameField.setPromptText("user");
-        authGroup.add(usernameField, 1, 1);
-
-        authGroup.add(new Label("Initial method:"), 0, 2);
+        usernameField.setPromptText("your account name");
         authMethodCombo = new ComboBox<>();
         authMethodCombo.getItems().addAll(AuthMethod.values());
         authMethodCombo.setValue(AuthMethod.PASSWORD);
+        authMethodCombo.setMaxWidth(Double.MAX_VALUE);
         authMethodCombo.setOnAction(e -> onAuthMethodChanged());
-        authGroup.add(authMethodCombo, 1, 2);
-
         storePasswordCheck = new CheckBox("Store encrypted password in profile");
-        authGroup.add(storePasswordCheck, 1, 3);
-
-        authGroup.add(new Label("Password:"), 0, 4);
         passwordField = new PasswordField();
-        passwordField.setPromptText("••••••••");
-        authGroup.add(passwordField, 1, 4);
-
+        passwordField.setPromptText("Password");
         keyboardInteractiveFallbackCheck = new CheckBox("Enable password over keyboard-interactive fallback");
-        authGroup.add(keyboardInteractiveFallbackCheck, 1, 5);
-
-        authGroup.add(new Label("Elevation:"), 0, 6);
         elevationCombo = new ComboBox<>();
         elevationCombo.getItems().addAll("None", "sudo", "su");
         elevationCombo.setValue("None");
-        authGroup.add(elevationCombo, 1, 6);
+        authGroup.getChildren().addAll(authLabel, authHint,
+                labelledField("Username", usernameField),
+                labelledField("Authentication method", authMethodCombo),
+                labelledField("Password", passwordField),
+                storePasswordCheck, keyboardInteractiveFallbackCheck,
+                labelledField("Elevation", elevationCombo));
+        onAuthMethodChanged();
 
-        // Links row
-        HBox linksBox = new HBox(15);
-        linksBox.setAlignment(Pos.CENTER_LEFT);
-        
-        Hyperlink proxyLink = new Hyperlink("Proxy settings");
-        proxyLink.setGraphic(Icons.icon(Icons.NETWORK, 14));
-        proxyLink.setOnAction(e -> showProxySettings());
+        HBox cards = new HBox(16, serverGroup, authGroup);
+        cards.getStyleClass().add("connection-cards");
+        HBox.setHgrow(serverGroup, Priority.ALWAYS);
+        HBox.setHgrow(authGroup, Priority.ALWAYS);
+        serverGroup.setMaxWidth(Double.MAX_VALUE);
+        authGroup.setMaxWidth(Double.MAX_VALUE);
 
-        Hyperlink hostKeyLink = new Hyperlink("Host key manager");
-        hostKeyLink.setGraphic(Icons.icon(Icons.SHIELD, 14));
-        hostKeyLink.setOnAction(e -> showHostKeyManager());
+        Label toolsHeading = new Label("Connection tools");
+        toolsHeading.getStyleClass().add("section-title");
+        Label toolsHint = new Label("Manage network routing, trusted servers, and SSH keys.");
+        toolsHint.getStyleClass().add("muted");
+        HBox linksBox = new HBox(8,
+                toolButton(Icons.NETWORK, "Proxy settings", this::showProxySettings),
+                toolButton(Icons.SHIELD, "Host key manager", this::showHostKeyManager),
+                toolButton(Icons.KEY, "Client key manager", this::showClientKeyManager),
+                toolButton(Icons.HELP, "Help & shortcuts", () -> ShortcutsDialog.show(stage)));
+        linksBox.getStyleClass().add("connection-tools");
+        VBox tools = new VBox(8, toolsHeading, toolsHint, linksBox);
+        tools.getStyleClass().add("tools-card");
 
-        Hyperlink clientKeyLink = new Hyperlink("Client key manager");
-        clientKeyLink.setGraphic(Icons.icon(Icons.KEY, 14));
-        clientKeyLink.setOnAction(e -> showClientKeyManager());
-
-        Hyperlink helpLink = new Hyperlink("Help");
-        helpLink.setGraphic(Icons.icon(Icons.HELP, 14));
-
-        linksBox.getChildren().addAll(proxyLink, hostKeyLink, clientKeyLink, helpLink);
-
-        content.getChildren().addAll(serverGroup, authGroup, linksBox);
+        content.getChildren().addAll(intro, cards, tools);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("login-scroll");
         tab.setContent(scroll);
 
         return tab;
+    }
+
+    private HBox labelledField(String label, Node field) {
+        VBox group = new VBox(5, new Label(label), field);
+        group.getStyleClass().add("field-group");
+        if (field instanceof Region region) {
+            region.setMaxWidth(Double.MAX_VALUE);
+        }
+        HBox row = new HBox(group);
+        HBox.setHgrow(group, Priority.ALWAYS);
+        row.getStyleClass().add("field-row");
+        return row;
+    }
+
+    private Button toolButton(org.kordamp.ikonli.Ikon icon, String text, Runnable action) {
+        Button button = new Button(text, Icons.icon(icon, 15));
+        button.getStyleClass().add("tool-link");
+        button.setOnAction(e -> action.run());
+        return button;
     }
 
     private Tab buildOptionsTab() {
@@ -330,10 +358,7 @@ public class LoginWindow {
         VBox content = new VBox(10);
         content.setPadding(new Insets(15));
 
-        CheckBox autoTerminal = new CheckBox("Auto-open terminal after login");
-        CheckBox autoSftp = new CheckBox("Auto-open SFTP after login");
         CheckBox autoReconnect = new CheckBox("Auto-reconnect on connection loss");
-        CheckBox startMinimized = new CheckBox("Start minimized to tray");
 
         HBox keepaliveBox = new HBox(10);
         keepaliveBox.setAlignment(Pos.CENTER_LEFT);
@@ -343,19 +368,20 @@ public class LoginWindow {
         keepaliveSpinner.setPrefWidth(100);
         keepaliveBox.getChildren().addAll(keepaliveLabel, keepaliveSpinner);
 
-        content.getChildren().addAll(
-            autoTerminal,
-            autoSftp,
-            autoReconnect,
-            keepaliveBox,
-            startMinimized
-        );
+        VBox card = settingsCard("Connection behavior",
+                new Label("These settings apply to this saved server profile."),
+                autoReconnect, keepaliveBox);
+        content.getChildren().add(card);
+
+        tab.setOnSelectionChanged(e -> {
+            if (tab.isSelected()) {
+                autoReconnect.setSelected(activeProfile.autoReconnect);
+                keepaliveSpinner.getValueFactory().setValue(activeProfile.keepaliveSeconds);
+            }
+        });
 
         // Bind to active profile
-        autoTerminal.selectedProperty().addListener((o, old, val) -> activeProfile.autoOpenTerminal = val);
-        autoSftp.selectedProperty().addListener((o, old, val) -> activeProfile.autoOpenSftp = val);
         autoReconnect.selectedProperty().addListener((o, old, val) -> activeProfile.autoReconnect = val);
-        startMinimized.selectedProperty().addListener((o, old, val) -> activeProfile.startMinimized = val);
         keepaliveSpinner.valueProperty().addListener((o, old, val) -> activeProfile.keepaliveSeconds = val);
 
         ScrollPane scroll = new ScrollPane(content);
@@ -366,15 +392,55 @@ public class LoginWindow {
     }
 
     private Tab buildTerminalTab() {
-        Tab tab = new Tab("Terminal");
+        Tab tab = new Tab("Terminal settings");
         tab.setGraphic(Icons.icon(Icons.TERMINAL, 16));
 
         VBox content = new VBox(10);
         content.setPadding(new Insets(15));
 
-        content.getChildren().add(new Label("Terminal preferences (font, size, colors, scrollback, etc.)"));
-        content.getChildren().add(new Label("TODO: Implement terminal preferences UI"));
+        Label summary = new Label("These settings are used when a terminal session is opened.");
+        summary.getStyleClass().add("muted");
+        TextField fontFamily = new TextField();
+        Spinner<Integer> fontSize = new Spinner<>(8, 36, 14);
+        Spinner<Integer> scrollback = new Spinner<>(100, 100000, 5000, 500);
+        CheckBox copyOnSelect = new CheckBox("Copy selected text automatically");
+        CheckBox middlePaste = new CheckBox("Paste on middle click");
+        CheckBox safePaste = new CheckBox("Warn before pasting multiple lines");
+        CheckBox cursorBlink = new CheckBox("Blink cursor");
+        CheckBox bell = new CheckBox("Enable terminal bell");
+        ComboBox<String> scheme = new ComboBox<>();
+        scheme.getItems().setAll("XTerm", "Light", "Solarized Dark");
+        VBox card = settingsCard("Terminal appearance and behavior", summary,
+                labelledField("Font family", fontFamily),
+                labelledField("Font size", fontSize),
+                labelledField("Scrollback lines", scrollback),
+                labelledField("Color scheme", scheme),
+                copyOnSelect, middlePaste, safePaste, cursorBlink, bell);
+        fontFamily.textProperty().addListener((o, old, value) -> activeProfile.terminal.fontFamily = value);
+        fontSize.valueProperty().addListener((o, old, value) -> activeProfile.terminal.fontSize = value);
+        scrollback.valueProperty().addListener((o, old, value) -> activeProfile.terminal.scrollback = value);
+        copyOnSelect.selectedProperty().addListener((o, old, value) -> activeProfile.terminal.copyOnSelect = value);
+        middlePaste.selectedProperty().addListener((o, old, value) -> activeProfile.terminal.pasteOnMiddleClick = value);
+        safePaste.selectedProperty().addListener((o, old, value) -> activeProfile.terminal.safePasteWarning = value);
+        cursorBlink.selectedProperty().addListener((o, old, value) -> activeProfile.terminal.cursorBlink = value);
+        bell.selectedProperty().addListener((o, old, value) -> activeProfile.terminal.bell = value);
+        scheme.valueProperty().addListener((o, old, value) -> activeProfile.terminal.colorScheme = value);
+        tab.setOnSelectionChanged(e -> {
+            if (tab.isSelected()) {
+                var prefs = activeProfile.terminal;
+                fontFamily.setText(prefs.fontFamily);
+                fontSize.getValueFactory().setValue(prefs.fontSize);
+                scrollback.getValueFactory().setValue(prefs.scrollback);
+                copyOnSelect.setSelected(prefs.copyOnSelect);
+                middlePaste.setSelected(prefs.pasteOnMiddleClick);
+                safePaste.setSelected(prefs.safePasteWarning);
+                cursorBlink.setSelected(prefs.cursorBlink);
+                bell.setSelected(prefs.bell);
+                scheme.setValue(prefs.colorScheme);
+            }
+        });
 
+        content.getChildren().add(card);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         tab.setContent(scroll);
@@ -383,20 +449,73 @@ public class LoginWindow {
     }
 
     private Tab buildSftpTab() {
-        Tab tab = new Tab("SFTP");
+        Tab tab = new Tab("SFTP settings");
         tab.setGraphic(Icons.icon(Icons.FOLDER, 16));
 
         VBox content = new VBox(10);
         content.setPadding(new Insets(15));
 
-        content.getChildren().add(new Label("SFTP preferences (default folders, transfer settings, etc.)"));
-        content.getChildren().add(new Label("TODO: Implement SFTP preferences UI"));
+        Label summary = new Label("Set the starting folders and transfer defaults for this profile.");
+        summary.getStyleClass().add("muted");
+        TextField localFolder = new TextField();
+        TextField remoteFolder = new TextField();
+        TextField editor = new TextField();
+        CheckBox restoreFolders = new CheckBox("Restore the last folders used");
+        CheckBox hiddenFiles = new CheckBox("Show hidden files");
+        CheckBox preserveTimes = new CheckBox("Preserve file modification times");
+        ComboBox<africa.jopen.wayfar.profile.OverwritePolicy> overwrite = new ComboBox<>();
+        overwrite.getItems().setAll(africa.jopen.wayfar.profile.OverwritePolicy.values());
+        ComboBox<africa.jopen.wayfar.profile.TransferMode> transferMode = new ComboBox<>();
+        transferMode.getItems().setAll(africa.jopen.wayfar.profile.TransferMode.values());
+        Spinner<Integer> parallel = new Spinner<>(1, 16, 2);
+        VBox card = settingsCard("SFTP defaults", summary,
+                labelledField("Local folder", localFolder),
+                labelledField("Remote folder", remoteFolder),
+                labelledField("External editor command", editor),
+                labelledField("If a file already exists", overwrite),
+                labelledField("Transfer mode", transferMode),
+                labelledField("Parallel transfers", parallel),
+                restoreFolders, hiddenFiles, preserveTimes);
+        localFolder.textProperty().addListener((o, old, value) -> activeProfile.sftp.defaultLocalDir = value);
+        remoteFolder.textProperty().addListener((o, old, value) -> activeProfile.sftp.defaultRemoteDir = value);
+        editor.textProperty().addListener((o, old, value) -> activeProfile.sftp.editorCommand = value);
+        overwrite.valueProperty().addListener((o, old, value) -> activeProfile.sftp.overwritePolicy = value);
+        transferMode.valueProperty().addListener((o, old, value) -> activeProfile.sftp.transferMode = value);
+        parallel.valueProperty().addListener((o, old, value) -> activeProfile.sftp.parallelTransfers = value);
+        restoreFolders.selectedProperty().addListener((o, old, value) -> activeProfile.sftp.restoreLastFolders = value);
+        hiddenFiles.selectedProperty().addListener((o, old, value) -> activeProfile.sftp.showHiddenFiles = value);
+        preserveTimes.selectedProperty().addListener((o, old, value) -> activeProfile.sftp.preserveTimes = value);
+        tab.setOnSelectionChanged(e -> {
+            if (tab.isSelected()) {
+                var prefs = activeProfile.sftp;
+                localFolder.setText(prefs.defaultLocalDir);
+                remoteFolder.setText(prefs.defaultRemoteDir);
+                editor.setText(prefs.editorCommand);
+                overwrite.setValue(prefs.overwritePolicy);
+                transferMode.setValue(prefs.transferMode);
+                parallel.getValueFactory().setValue(prefs.parallelTransfers);
+                restoreFolders.setSelected(prefs.restoreLastFolders);
+                hiddenFiles.setSelected(prefs.showHiddenFiles);
+                preserveTimes.setSelected(prefs.preserveTimes);
+            }
+        });
 
+        content.getChildren().add(card);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         tab.setContent(scroll);
 
         return tab;
+    }
+
+    private VBox settingsCard(String title, Node... controls) {
+        VBox card = new VBox(12);
+        card.getStyleClass().add("section-card");
+        Label heading = new Label(title);
+        heading.getStyleClass().add("section-title");
+        card.getChildren().add(heading);
+        card.getChildren().addAll(controls);
+        return card;
     }
 
     private Tab buildNotesTab() {
@@ -406,7 +525,7 @@ public class LoginWindow {
         VBox content = new VBox(10);
         content.setPadding(new Insets(15));
 
-        TextArea notesArea = new TextArea();
+        notesArea = new TextArea();
         notesArea.setPromptText("Free-form notes for this profile...");
         notesArea.setWrapText(true);
         VBox.setVgrow(notesArea, Priority.ALWAYS);
@@ -444,27 +563,47 @@ public class LoginWindow {
     }
 
     private VBox buildBottomPane() {
-        VBox bottom = new VBox(10);
-        bottom.setPadding(new Insets(10, 15, 15, 15));
+        VBox bottom = new VBox(8);
+        bottom.setPadding(new Insets(8, 20, 12, 20));
         bottom.getStyleClass().add("bottom-pane");
-
-        // Connection log
-        Label logLabel = new Label("Connection log:");
-        logLabel.getStyleClass().add("log-label");
 
         logArea = new TextArea();
         logArea.setEditable(false);
         logArea.setWrapText(true);
-        logArea.setPrefRowCount(6);
+        logArea.setPrefRowCount(4);
+        logArea.setPrefHeight(98);
         logArea.getStyleClass().add("connection-log");
+        logPane = new TitledPane("Connection activity", logArea);
+        logPane.setExpanded(false);
+        logPane.setVisible(false);
+        logPane.setManaged(false);
+        logPane.getStyleClass().add("activity-pane");
 
-        // Buttons
-        HBox buttonBox = new HBox(10);
-        buttonBox.setAlignment(Pos.CENTER_RIGHT);
+        HBox buttonBox = new HBox(8);
+        buttonBox.setAlignment(Pos.CENTER_LEFT);
+        connectionStateDot = new Circle(5, Color.web("#94a3b8"));
+        connectionStateLabel = new Label("Not connected");
+        connectionStateLabel.getStyleClass().add("connection-state");
+        HBox state = new HBox(8, connectionStateDot, connectionStateLabel);
+        state.setAlignment(Pos.CENTER_LEFT);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        terminalBtn = new Button("Terminal", Icons.icon(Icons.TERMINAL, 15));
+        terminalBtn.getStyleClass().add("secondary-action");
+        terminalBtn.setOnAction(e -> openTerminal());
+        terminalBtn.setVisible(false);
+        terminalBtn.setManaged(false);
+
+        sftpBtn = new Button("SFTP files", Icons.icon(Icons.FOLDER_OPEN, 15));
+        sftpBtn.getStyleClass().add("secondary-action");
+        sftpBtn.setOnAction(e -> openSftp());
+        sftpBtn.setVisible(false);
+        sftpBtn.setManaged(false);
 
         loginBtn = new Button("Login");
         loginBtn.setGraphic(Icons.icon(Icons.CONNECT, 16));
-        loginBtn.getStyleClass().add("accent");
+        loginBtn.getStyleClass().add("primary-action");
         loginBtn.setOnAction(e -> toggleLogin());
 
         exitBtn = new Button("Exit");
@@ -474,10 +613,9 @@ public class LoginWindow {
             Platform.exit();
         });
 
-        buttonBox.getChildren().addAll(loginBtn, exitBtn);
+        buttonBox.getChildren().addAll(state, spacer, terminalBtn, sftpBtn, loginBtn, exitBtn);
 
-        bottom.getChildren().addAll(logLabel, logArea, buttonBox);
-        VBox.setVgrow(logArea, Priority.ALWAYS);
+        bottom.getChildren().addAll(logPane, buttonBox);
 
         return bottom;
     }
@@ -487,7 +625,12 @@ public class LoginWindow {
 
         // Update header
         profileHeader.setText("Profile: " + activeProfile.name);
+        updateProfileSummary();
         stage.setTitle(activeProfile.windowTitle("SSH Client"));
+        terminalBtn.setVisible(isLoggedIn);
+        terminalBtn.setManaged(isLoggedIn);
+        sftpBtn.setVisible(isLoggedIn);
+        sftpBtn.setManaged(isLoggedIn);
 
         // Load server fields
         hostField.setText(activeProfile.host);
@@ -497,6 +640,8 @@ public class LoginWindow {
         storePasswordCheck.setSelected(activeProfile.storePassword);
         keyboardInteractiveFallbackCheck.setSelected(activeProfile.keyboardInteractiveFallback);
         elevationCombo.setValue(activeProfile.elevation == null ? "None" : activeProfile.elevation);
+        notesArea.setText(activeProfile.notes == null ? "" : activeProfile.notes);
+        passwordField.clear();
 
         // Load password if stored
         if (activeProfile.storePassword && secrets != null) {
@@ -508,6 +653,27 @@ public class LoginWindow {
 
         // Clear connection log
         logArea.clear();
+        connectionStateLabel.setText(isLoggedIn ? "Connected to " + activeProfile.target() : "Not connected");
+        connectionStateDot.setFill(Color.web(isLoggedIn ? "#22c55e" : "#94a3b8"));
+        logPane.setVisible(isLoggedIn);
+        logPane.setManaged(isLoggedIn);
+        logPane.setExpanded(false);
+        profilePicker.setButtonCell(profileCell());
+    }
+
+    private void updateProfileSummary() {
+        profileHeader.setText("Profile: " + activeProfile.name);
+        String host = activeProfile.host == null || activeProfile.host.isBlank()
+                ? "Not configured" : activeProfile.target();
+        String lastConnected = activeProfile.lastConnectedAt == null ? "Never connected"
+                : "Last connected " + java.time.format.DateTimeFormatter.ofPattern("MMM d, HH:mm")
+                        .withZone(java.time.ZoneId.systemDefault()).format(activeProfile.lastConnectedAt);
+        profileSubtitle.setText(host + "  ·  " + lastConnected);
+        try {
+            profileColorDot.setFill(Color.web(activeProfile.colorTag == null ? "#4f8cff" : activeProfile.colorTag));
+        } catch (IllegalArgumentException ignored) {
+            profileColorDot.setFill(Color.web("#4f8cff"));
+        }
     }
 
     private void saveProfileToModel() {
@@ -574,12 +740,18 @@ public class LoginWindow {
         // Connect in background
         loginBtn.setDisable(true);
         loginBtn.setText("Connecting...");
+        connectionStateLabel.setText("Connecting to " + activeProfile.target());
+        connectionStateDot.setFill(Color.web("#f59e0b"));
+        showConnectionActivity(true);
 
         sessionManager.connect().whenComplete((result, error) -> {
             Fx.run(() -> {
                 if (error != null) {
                     loginBtn.setDisable(false);
                     loginBtn.setText("Login");
+                    loginBtn.setGraphic(Icons.icon(Icons.CONNECT, 16));
+                    connectionStateLabel.setText("Connection failed");
+                    connectionStateDot.setFill(Color.web("#ef4444"));
                     String message = SessionManager.friendly(error);
                     Dialogs.error("Connection Failed", message, error.toString());
                 } else {
@@ -595,21 +767,18 @@ public class LoginWindow {
         loginBtn.setGraphic(Icons.icon(Icons.LOGOUT, 16));
         loginBtn.setDisable(false);
 
-        // Enable terminal and SFTP buttons
-        sidebarTerminalBtn.setDisable(false);
-        sidebarSftpBtn.setDisable(false);
-
-        // Auto-open windows
-        if (activeProfile.autoOpenTerminal) {
-            openTerminal();
-        }
-        if (activeProfile.autoOpenSftp) {
-            openSftp();
-        }
+        terminalBtn.setVisible(true);
+        terminalBtn.setManaged(true);
+        sftpBtn.setVisible(true);
+        sftpBtn.setManaged(true);
+        connectionStateLabel.setText("Connected to " + activeProfile.target());
+        connectionStateDot.setFill(Color.web("#22c55e"));
+        showConnectionActivity(true);
 
         // Update last connected time
         activeProfile.lastConnectedAt = java.time.Instant.now();
         profileStore.save(activeProfile);
+        updateProfileSummary();
     }
 
     private void logout() {
@@ -621,10 +790,15 @@ public class LoginWindow {
         isLoggedIn = false;
         loginBtn.setText("Login");
         loginBtn.setGraphic(Icons.icon(Icons.CONNECT, 16));
-
-        // Disable terminal and SFTP buttons
-        sidebarTerminalBtn.setDisable(true);
-        sidebarSftpBtn.setDisable(true);
+        terminalBtn.setVisible(false);
+        terminalBtn.setManaged(false);
+        sftpBtn.setVisible(false);
+        sftpBtn.setManaged(false);
+        connectionStateLabel.setText("Not connected");
+        connectionStateDot.setFill(Color.web("#94a3b8"));
+        logPane.setExpanded(false);
+        logPane.setVisible(false);
+        logPane.setManaged(false);
     }
 
     private void updateLogDisplay() {
@@ -636,11 +810,28 @@ public class LoginWindow {
         }
         logArea.setText(sb.toString());
         logArea.setScrollTop(Double.MAX_VALUE);
+        if (!connectionLog.entries().isEmpty()) {
+            showConnectionActivity(true);
+        }
+    }
+
+    private void showConnectionActivity(boolean expand) {
+        logPane.setVisible(true);
+        logPane.setManaged(true);
+        if (expand) {
+            logPane.setExpanded(true);
+        }
     }
 
     private void onAuthMethodChanged() {
-        // Show/hide relevant fields based on auth method
-        // For now, just keep it simple
+        AuthMethod method = authMethodCombo.getValue();
+        boolean needsPassword = method == AuthMethod.PASSWORD || method == AuthMethod.KEYBOARD_INTERACTIVE;
+        passwordField.getParent().setVisible(needsPassword);
+        passwordField.getParent().setManaged(needsPassword);
+        storePasswordCheck.setVisible(needsPassword);
+        storePasswordCheck.setManaged(needsPassword);
+        keyboardInteractiveFallbackCheck.setVisible(method == AuthMethod.PASSWORD);
+        keyboardInteractiveFallbackCheck.setManaged(method == AuthMethod.PASSWORD);
     }
 
     private void switchProfile(Profile newProfile) {
@@ -648,7 +839,7 @@ public class LoginWindow {
 
         // If logged in, disconnect first
         if (isLoggedIn) {
-            if (!Dialogs.confirm("Switch Profile", 
+            if (!Dialogs.confirm("Switch Profile",
                     "You are currently connected. Disconnect and switch to " + newProfile.name + "?")) {
                 profilePicker.setValue(activeProfile);
                 return;
@@ -656,8 +847,50 @@ public class LoginWindow {
             logout();
         }
 
+        saveProfileToModel();
+        profileStore.save(activeProfile);
         activeProfile = newProfile;
         connectionLog = new ConnectionLog();
+        loadProfileToUI();
+    }
+
+    private void newProfile() {
+        if (isLoggedIn) {
+            Dialogs.warn(stage, "Disconnect before creating a profile",
+                    "Log out from the current server before switching to a new profile.");
+            return;
+        }
+        saveProfileToModel();
+        profileStore.save(activeProfile);
+        String name = "New profile";
+        int suffix = 2;
+        while (hasProfileName(name)) {
+            name = "New profile " + suffix++;
+        }
+        Profile created = Profile.createDefault(name);
+        profileStore.save(created);
+        profilePicker.getItems().add(created);
+        profilePicker.setValue(created);
+    }
+
+    private void deleteProfile() {
+        if (profilePicker.getItems().size() <= 1) {
+            Dialogs.warn(stage, "Keep one profile", "Wayfar needs at least one saved profile.");
+            return;
+        }
+        if (isLoggedIn) {
+            Dialogs.warn(stage, "Disconnect before deleting a profile",
+                    "Log out from the current server before deleting its profile.");
+            return;
+        }
+        if (!Dialogs.confirm(stage, "Delete profile?",
+                "Delete the saved profile ‘" + activeProfile.name + "’? This cannot be undone.")) {
+            return;
+        }
+        profileStore.delete(activeProfile.id);
+        profilePicker.getItems().remove(activeProfile);
+        activeProfile = profilePicker.getItems().get(0);
+        profilePicker.setValue(activeProfile);
         loadProfileToUI();
     }
 
@@ -667,40 +900,101 @@ public class LoginWindow {
         Toasts.show("Profile saved: " + activeProfile.name);
     }
 
+    private boolean hasProfileName(String name) {
+        return profilePicker.getItems().stream().anyMatch(profile ->
+                profile.name != null && profile.name.equalsIgnoreCase(name));
+    }
+
     private void saveProfileAs() {
-        String newName = FxPrompts.textInput("Save Profile As", "Enter new profile name:", activeProfile.name + " (copy)");
-        if (newName != null && !newName.isBlank()) {
-            Profile copy = activeProfile.copy();
-            copy.name = newName;
-            profileStore.save(copy);
-            profilePicker.getItems().add(copy);
-            Toasts.show("Profile saved: " + newName);
+        if (isLoggedIn) {
+            Dialogs.warn(stage, "Disconnect before duplicating a profile",
+                    "Log out from the current server before switching to a copied profile.");
+            return;
         }
+        saveProfileToModel();
+        String newName = FxPrompts.textInput("Duplicate Profile", "Name for the new profile:", activeProfile.name + " copy");
+        if (newName == null || newName.isBlank()) return;
+        Profile copy = activeProfile.copy();
+        copy.name = newName.trim();
+        profileStore.save(copy);
+        profilePicker.getItems().add(copy);
+        profilePicker.setValue(copy);
+        Toasts.show("Profile duplicated: " + copy.name);
     }
 
     private void openTerminal() {
         if (!isLoggedIn || sessionManager == null) {
-            Dialogs.warnText("Not Connected", "Please connect to a server first.", "");
+            Dialogs.warn(stage, "Not connected", "Log in before opening a terminal session.");
             return;
         }
-
-        // TODO: Open terminal window
-        Toasts.show("Terminal window - TODO");
+        Dialogs.info(stage, "Terminal workspace",
+                "Your SSH connection is active. The terminal workspace window is not implemented in this build yet.");
     }
 
     private void openSftp() {
         if (!isLoggedIn || sessionManager == null) {
-            Dialogs.warnText("Not Connected", "Please connect to a server first.", "");
+            Dialogs.warn(stage, "Not connected", "Log in before opening the SFTP file browser.");
             return;
         }
-
-        // TODO: Open SFTP window
-        Toasts.show("SFTP window - TODO");
+        Dialogs.info(stage, "SFTP file browser",
+                "Your SSH connection is active. The SFTP browser window is not implemented in this build yet.");
     }
 
     private void showProfileSettings() {
-        // TODO: Show profile settings dialog
-        Toasts.show("Profile settings - TODO");
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(stage);
+        dialog.setTitle("Profile Settings");
+        dialog.setHeaderText("Organize and identify this connection profile.");
+        ButtonType save = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().setAll(ButtonType.CANCEL, save);
+
+        TextField name = new TextField(activeProfile.name);
+        TextField group = new TextField(activeProfile.group);
+        CheckBox favorite = new CheckBox("Add to favorites");
+        favorite.setSelected(activeProfile.favorite);
+        javafx.scene.control.ColorPicker color = new javafx.scene.control.ColorPicker();
+        try {
+            color.setValue(Color.web(activeProfile.colorTag));
+        } catch (IllegalArgumentException ignored) {
+            color.setValue(Color.web("#4f8cff"));
+        }
+        GridPane form = new GridPane();
+        form.setHgap(12);
+        form.setVgap(12);
+        form.setPadding(new Insets(12));
+        form.add(new Label("Profile name"), 0, 0);
+        form.add(name, 1, 0);
+        form.add(new Label("Group"), 0, 1);
+        form.add(group, 1, 1);
+        form.add(new Label("Color"), 0, 2);
+        form.add(color, 1, 2);
+        form.add(favorite, 1, 3);
+        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setMinWidth(420);
+        dialog.setResultConverter(button -> button);
+
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) == save) {
+            if (name.getText().isBlank()) {
+                Dialogs.warn(stage, "Profile name required", "Enter a name for this profile.");
+                return;
+            }
+            boolean duplicateName = profilePicker.getItems().stream().anyMatch(profile ->
+                    !profile.id.equals(activeProfile.id)
+                            && profile.name.equalsIgnoreCase(name.getText().trim()));
+            if (duplicateName) {
+                Dialogs.warn(stage, "Name already in use", "Choose a unique profile name.");
+                return;
+            }
+            saveProfileToModel();
+            activeProfile.name = name.getText().trim();
+            activeProfile.group = group.getText().trim();
+            activeProfile.favorite = favorite.isSelected();
+            activeProfile.colorTag = color.getValue().toString();
+            profileStore.save(activeProfile);
+            updateProfileSummary();
+            profilePicker.setButtonCell(profileCell());
+            stage.setTitle(activeProfile.windowTitle("SSH Client"));
+        }
     }
 
     private void showAppSettings() {

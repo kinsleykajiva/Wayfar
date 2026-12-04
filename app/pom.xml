@@ -205,6 +205,7 @@
                 <configuration>
                     <mainClass>africa.jopen.wayfar/africa.jopen.wayfar.WayfarApp</mainClass>
                     <options>
+                        <option>--enable-native-access=javafx.graphics</option>
                         <option>${sshd.add.reads}</option>
                         <option>${pty4j.add.reads}</option>
                     </options>
