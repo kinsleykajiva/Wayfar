@@ -22,7 +22,7 @@ public class AppSettings {
     public String logLevel = "INFO";
     public String lastProfileId = "";
     public boolean useKeychain = true;
-    public boolean checkUpdates = false;
+    public boolean checkUpdates = true;
     public Map<String, String> windowBounds = new LinkedHashMap<>();
     public WindowBoundsData mainWindowBounds;
 

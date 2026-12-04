@@ -6,6 +6,7 @@ import africa.jopen.wayfar.session.KnownHostsStore;
 import africa.jopen.wayfar.settings.AppSettings;
 import africa.jopen.wayfar.ui.LoginWindow;
 import africa.jopen.wayfar.ui.ThemeManager;
+import africa.jopen.wayfar.update.UpdateChecker;
 import africa.jopen.wayfar.tray.TrayManager;
 import javafx.application.Platform;
 import javafx.stage.Stage;
@@ -73,6 +74,10 @@ public final class WayfarRuntime {
             this
         );
         loginWindow.show();
+        if (settings.checkUpdates) {
+            UpdateChecker.check(loginWindow.stage(), WayfarApp.class.getPackage().getImplementationVersion() == null
+                    ? "1.0.0-SNAPSHOT" : WayfarApp.class.getPackage().getImplementationVersion(), false);
+        }
         
         // Initialize tray icon if enabled
         if (settings.enableTray) {
