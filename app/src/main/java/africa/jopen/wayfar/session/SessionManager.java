@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.PublicKey;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.EnumSet;
@@ -202,8 +203,9 @@ public final class SessionManager {
         log.info("Connecting to " + profile.username + "@" + profile.displayHost() + ":" + profile.port + " ...");
         try {
             SshClient c = SshClient.setUpDefaultClient();
-            c.setServerKeyVerifier(new WayfarServerKeyVerifier(
-                    knownHosts, hostKeyPrompter, log, profile.host, profile.port));
+            WayfarServerKeyVerifier serverKeyVerifier = new WayfarServerKeyVerifier(
+                    knownHosts, hostKeyPrompter, log, profile.host, profile.port);
+            c.setServerKeyVerifier(serverKeyVerifier);
             if (profile.authMethod == AuthMethod.AGENT && OpenSshAgentFactory.isAvailable()) {
                 c.setAgentFactory(OpenSshAgentFactory.fromEnv());
             }
@@ -242,8 +244,13 @@ public final class SessionManager {
             Fx.run(() -> latencyMs.set(connectMs));
             this.session = s;
             log.success("Connection established with " + s.getServerVersion());
-            String fingerprint = KeyUtils.getFingerPrint(s.getServerKey());
-            log.info("Host key: " + s.getServerKey().getAlgorithm() + " " + fingerprint);
+            PublicKey serverKey = serverKeyVerifier.verifiedServerKey();
+            if (serverKey == null) {
+                throw new IOException("The SSH server did not provide a verifiable host key");
+            }
+            String serverKeyAlgorithm = serverKey.getAlgorithm();
+            String fingerprint = KeyUtils.getFingerPrint(serverKey);
+            log.info("Host key: " + serverKeyAlgorithm + " " + fingerprint);
             String cipher = s.getNegotiatedKexParameter(KexProposalOption.C2SENC);
             String mac = s.getNegotiatedKexParameter(KexProposalOption.C2SMAC);
             String kex = s.getNegotiatedKexParameter(KexProposalOption.ALGORITHMS);
@@ -252,7 +259,7 @@ public final class SessionManager {
             authenticate(s);
             log.success("Authentication completed");
             ConnectionInfo info = new ConnectionInfo(
-                    s.getServerVersion(), s.getServerKey().getAlgorithm(), fingerprint, cipher, mac, kex);
+                    s.getServerVersion(), serverKeyAlgorithm, fingerprint, cipher, mac, kex);
             Fx.run(() -> connectionInfo.set(info));
             setState(SessionState.CONNECTED);
             reconnectAttempt.set(0);

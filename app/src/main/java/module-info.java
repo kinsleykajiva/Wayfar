@@ -6,9 +6,7 @@ module africa.jopen.wayfar {
     requires org.kordamp.ikonli.javafx;
     requires org.kordamp.ikonli.materialdesign2;
 
-    // Apache MINA SSHD is on the classpath (unnamed module) to avoid its 16 split packages.
-    // The compiler and JVM get --add-reads=africa.jopen.wayfar=ALL-UNNAMED, so code here
-    // can still import org.apache.sshd.* classes even though they aren't in named modules.
+    // Apache MINA SSHD stays on the classpath due split packages; WayfarApp adds the read edge at startup.
 
     requires com.techsenger.jeditermfx.core;
     requires com.techsenger.jeditermfx.ui;

@@ -25,13 +25,15 @@
         <junit.version>5.13.4</junit.version>
 
         <!--
-          SSHD 2.x has 16 split packages between sshd-common and sshd-core.
-          JPMS forbids split packages between named modules, so we keep all
-          SSHD jars on the CLASSPATH (unnamed module). The JVM gets add-reads
-          at startup so the named wayfar module can still import SSHD classes.
+          SSHD 2.x has split packages, so its artifacts stay on the classpath.
+          The compiler needs a read edge; WayfarApp adds it at runtime for all launchers.
+          pty4j is also an automatic/unnamed dependency used by JediTermFX.
         -->
         <sshd.add.reads>--add-reads=africa.jopen.wayfar=ALL-UNNAMED</sshd.add.reads>
-        <!-- pty4j is an auto-module with its own split packages; keep it unnamed too -->
+        <!--
+          pty4j is an automatic module with packages loaded from the classpath.
+          Keep it unnamed and allow JediTermFX to read it at runtime.
+        -->
         <pty4j.add.reads>--add-reads=com.techsenger.jeditermfx.core=ALL-UNNAMED</pty4j.add.reads>
     </properties>
 
@@ -117,11 +119,7 @@
             <version>${fxtrayicon.version}</version>
         </dependency>
 
-        <!--
-          Apache MINA SSHD: kept on the CLASSPATH (unnamed module) to avoid
-          16 split packages between sshd-common and sshd-core that JPMS forbids.
-          Wayfar accesses them via add-reads at compile and run time.
-        -->
+        <!-- Apache MINA SSHD: kept on the classpath because its artifacts split packages. -->
         <dependency>
             <groupId>org.apache.sshd</groupId>
             <artifactId>sshd-core</artifactId>
@@ -179,9 +177,8 @@
                 <configuration>
                     <release>${maven.compiler.release}</release>
                     <parameters>true</parameters>
-                    <!-- Tell javac SSHD runs as unnamed module on classpath -->
                     <compilerArgs>
-                        <arg>--add-reads=africa.jopen.wayfar=ALL-UNNAMED</arg>
+                        <arg>${sshd.add.reads}</arg>
                     </compilerArgs>
                 </configuration>
             </plugin>
@@ -206,7 +203,6 @@
                     <mainClass>africa.jopen.wayfar/africa.jopen.wayfar.WayfarApp</mainClass>
                     <options>
                         <option>--enable-native-access=javafx.graphics</option>
-                        <option>${sshd.add.reads}</option>
                         <option>${pty4j.add.reads}</option>
                     </options>
                 </configuration>

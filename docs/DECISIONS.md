@@ -37,10 +37,10 @@ requires parsing ANSI text outside JediTermFX.
 - Full SFTP, PTY, agent forwarding, and tunneling support
 - Better error handling than shelling out to `ssh`/`sftp`
 
-**Trade-off**: SSHD 2.x has split-package issues with JPMS. SSHD libraries currently remain on the
-classpath as the unnamed module; the app module uses an explicit `--add-reads` flag. The separate
-`sshd-bundle` directory is not part of the active Maven reactor. Revisit this packaging arrangement
-before producing a jlink runtime.
+**Trade-off**: SSHD 2.x has split-package issues with JPMS. SSHD libraries remain on the classpath
+as the unnamed module. The compiler receives an explicit read edge, and `WayfarApp` adds that edge
+at startup so IDE and packaged launches do not depend on custom VM options. Revisit this packaging
+arrangement before producing a jlink runtime.
 
 **Alternatives considered**:
 - JSch: Outdated, abandoned

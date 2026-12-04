@@ -14,6 +14,7 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
     private final ConnectionLog log;
     private final String expectedHost;
     private final int expectedPort;
+    private volatile PublicKey verifiedServerKey;
 
     public WayfarServerKeyVerifier(KnownHostsStore store, HostKeyPrompter prompter, ConnectionLog log) {
         this(store, prompter, log, null, -1);
@@ -28,6 +29,11 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
         this.expectedPort = expectedPort;
     }
 
+    /** Returns the key accepted by the verifier for this connection, if one was accepted. */
+    public PublicKey verifiedServerKey() {
+        return verifiedServerKey;
+    }
+
     @Override
     public boolean verifyServerKey(ClientSession session, SocketAddress remoteAddress, PublicKey key) {
         String host = (expectedHost != null && !expectedHost.isBlank()) ? expectedHost : hostOf(remoteAddress);
@@ -36,7 +42,7 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
         KnownHostsStore.Check check = store.check(host, port, key);
         if (check.status() == KnownHostsStore.Status.MATCH) {
             log.info("Host key verified for " + host + ":" + port + " (" + fingerprint + ")");
-            return true;
+            return accept(key);
         }
         if (prompter == null) {
             log.error("Unknown host key for " + host + ":" + port + " and no prompt is available");
@@ -48,14 +54,19 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
         if (decision == HostKeyPrompter.Decision.ACCEPT_AND_SAVE) {
             store.remember(host, port, key, fingerprint);
             log.success("Host key " + (changed ? "updated" : "trusted") + " for " + host + ":" + port);
-            return true;
+            return accept(key);
         }
         if (decision == HostKeyPrompter.Decision.ACCEPT_ONCE) {
             log.warn("Host key accepted once for " + host + ":" + port + " (not saved)");
-            return true;
+            return accept(key);
         }
         log.error("Host key rejected for " + host + ":" + port);
         return false;
+    }
+
+    private boolean accept(PublicKey key) {
+        verifiedServerKey = key;
+        return true;
     }
 
     private static String hostOf(SocketAddress address) {
