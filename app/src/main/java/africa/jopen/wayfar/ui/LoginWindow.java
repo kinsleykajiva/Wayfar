@@ -722,14 +722,8 @@ public class LoginWindow {
             connectionLog,
             knownHosts,
             secrets,
-            context -> {
-                // Host key prompter — context has host, port, keyType, fingerprint, stored, changed
-                return FxPrompts.confirmHostKey(context.host(), context.fingerprint());
-            },
-            (title, message, secret) -> {
-                // Interactive prompt
-                return FxPrompts.prompt(title, message, secret);
-            }
+            FxPrompts.hostKeyPrompter(() -> stage),
+            FxPrompts.interactivePrompt(() -> stage, activeProfile.username)
         );
 
         // Bind log to UI
