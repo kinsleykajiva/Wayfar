@@ -61,6 +61,7 @@ class SessionManagerAuthenticationIntegrationTest {
                 assertTrue(message.contains("rejected the login"), message + "\n" + log.asText()
                         + "\n" + expected.getCause());
                 assertTrue(message.contains(profile.target()), message);
+                assertTrue(log.asText().contains("SSH handshake established with SSH-2.0-APACHE-SSHD"), log.asText());
             }
         } finally {
             if (manager != null) {

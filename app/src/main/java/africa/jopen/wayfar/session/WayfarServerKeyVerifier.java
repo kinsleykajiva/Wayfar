@@ -15,6 +15,7 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
     private final String expectedHost;
     private final int expectedPort;
     private volatile PublicKey verifiedServerKey;
+    private volatile boolean rejected;
 
     public WayfarServerKeyVerifier(KnownHostsStore store, HostKeyPrompter prompter, ConnectionLog log) {
         this(store, prompter, log, null, -1);
@@ -34,6 +35,10 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
         return verifiedServerKey;
     }
 
+    public boolean wasRejected() {
+        return rejected;
+    }
+
     @Override
     public boolean verifyServerKey(ClientSession session, SocketAddress remoteAddress, PublicKey key) {
         String host = (expectedHost != null && !expectedHost.isBlank()) ? expectedHost : hostOf(remoteAddress);
@@ -45,6 +50,7 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
             return accept(key);
         }
         if (prompter == null) {
+            rejected = true;
             log.error("Unknown host key for " + host + ":" + port + " and no prompt is available");
             return false;
         }
@@ -60,6 +66,7 @@ public final class WayfarServerKeyVerifier implements ServerKeyVerifier {
             log.warn("Host key accepted once for " + host + ":" + port + " (not saved)");
             return accept(key);
         }
+        rejected = true;
         log.error("Host key rejected for " + host + ":" + port);
         return false;
     }

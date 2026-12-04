@@ -67,6 +67,8 @@ class SessionManagerErrorMessageTest {
                 .contains("did not respond as an SSH server"));
         assertTrue(SessionManager.friendly(new IOException("No matching key exchange method found"), TARGET)
                 .contains("could not agree on secure SSH algorithms"));
+        assertTrue(SessionManager.friendly(new IOException("No matching host key type found"), TARGET)
+                .contains("could not agree on secure SSH algorithms"));
     }
 
     @Test
@@ -75,5 +77,6 @@ class SessionManagerErrorMessageTest {
 
         assertTrue(message.contains(TARGET));
         assertTrue(message.contains("Check the host, port, authentication settings"));
+        assertTrue(message.contains("Unexpected SSH packet"));
     }
 }

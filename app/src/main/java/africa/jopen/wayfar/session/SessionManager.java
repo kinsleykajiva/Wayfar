@@ -732,7 +732,8 @@ public final class SessionManager {
             missingKeyFile |= current instanceof NoSuchFileException || containsAny(lower, "no such file", "file not found");
             keyProblem |= containsAny(lower, "private key", "key pair", "passphrase", "invalid key", "unable to load key", "failed to load key");
             proxyProblem |= containsAny(lower, "proxy", "socks", "http connect tunnel");
-            hostKeyProblem |= containsAny(lower, "host key", "server key did not validate", "server key rejected", "fingerprint");
+            hostKeyProblem |= containsAny(lower, "server key did not validate", "server key rejected", "fingerprint")
+                    || (lower.contains("host key") && !lower.contains("no matching host key"));
             closed |= containsAny(lower, "connection reset", "connection closed", "eofexception", "remote side closed");
             protocolProblem |= containsAny(lower, "not an ssh packet", "invalid server identification",
                     "did not receive identification string", "protocol mismatch", "bad protocol version identification");
@@ -790,7 +791,7 @@ public final class SessionManager {
         }
         String cause = diagnosticSummary(error);
         return "Could not complete the SSH connection to " + endpoint
-                + (cause.isBlank() ? "." : " (" + cause + ").")
+                + (cause.isBlank() ? "." : " (" + ConnectionLog.redact(cause) + ").")
                 + " Check the host, port, authentication settings, and connection details below.";
     }
 
