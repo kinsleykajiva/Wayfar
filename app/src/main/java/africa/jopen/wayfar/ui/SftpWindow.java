@@ -52,6 +52,7 @@ public final class SftpWindow {
     public static Stage open(Stage owner, SessionManager manager, Profile profile, AppSettings settings) {
         Stage stage = new Stage();
         stage.initOwner(owner);
+        ThemeManager.applyIcon(stage);
         stage.setTitle("SFTP — " + profile.target());
         stage.setMinWidth(850); stage.setMinHeight(480);
         String localStart = profile.sftp.defaultLocalDir == null || profile.sftp.defaultLocalDir.isBlank()

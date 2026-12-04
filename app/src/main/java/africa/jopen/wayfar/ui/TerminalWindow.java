@@ -38,6 +38,7 @@ public final class TerminalWindow {
     public static Stage open(Stage owner, SessionManager manager, TerminalPrefs prefs, Runnable newTerminal) {
         Stage stage = new Stage();
         stage.initOwner(owner);
+        ThemeManager.applyIcon(stage);
         stage.setTitle("Terminal — " + manager.profile().target());
         stage.setMinWidth(640);
         stage.setMinHeight(400);

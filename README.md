@@ -20,6 +20,7 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - Remote **Edit…** downloads a private Wayfar temp working copy, opens the configured editor or OS-associated app, watches for saves, and offers verified upload-back with a remote-change conflict check. **Open with…** lets you specify another editor command.
 - Local and remote rows show native associated-program icons where the OS provides them, with file-type icons as a fallback. Disconnect discards active remote-edit caches.
 - Drag-and-drop copies local items locally, queues uploads from local files (including external drops), and queues downloads by dropping remote selections into the local pane.
+- The close-window button hides Wayfar to its system tray while keeping sessions alive. Tray click/**Open Wayfar** restores the main window; **Exit Wayfar** closes all windows and sessions.
 
 ### Remaining milestones
 - Terminal: selectable terminal color schemes and end-to-end UI tests
@@ -80,8 +81,7 @@ wayfar/
 │   └── src/main/resources/
 │       └── africa/jopen/wayfar/ui/
 │           ├── wayfar.css               # Custom styles
-│           ├── app-icon.png
-│           └── tray-icon.png
+│           └── app-icon.png            # Shared app-window and system-tray icon
 ├── docs/
 │   ├── SPEC.md                   # Product specification
 │   ├── ORIGINAL_PROMPT.md        # Full original requirements

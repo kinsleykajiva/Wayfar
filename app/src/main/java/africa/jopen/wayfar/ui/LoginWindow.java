@@ -106,6 +106,7 @@ public class LoginWindow {
         scene.getStylesheets().add(getClass().getResource("/africa/jopen/wayfar/ui/wayfar.css").toExternalForm());
 
         stage.setScene(scene);
+        ThemeManager.applyIcon(stage);
         stage.setTitle("Wayfar - " + activeProfile.name);
         stage.setMinWidth(980);
         stage.setMinHeight(680);
@@ -125,7 +126,12 @@ public class LoginWindow {
                 stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()
             );
             settings.save();
-            shutdown();
+            if(settings.closeToTray&&runtime.canMinimizeToTray()) {
+                e.consume();
+                stage.hide();
+            } else {
+                shutdown();
+            }
         });
 
         stage.show();
@@ -617,9 +623,7 @@ public class LoginWindow {
 
         exitBtn = new Button("Exit");
         exitBtn.setGraphic(Icons.icon(Icons.CLOSE, 16));
-        exitBtn.setOnAction(e -> {
-            stage.close();
-        });
+        exitBtn.setOnAction(e -> runtime.shutdown());
 
         buttonBox.getChildren().addAll(state, spacer, terminalBtn, sftpBtn, loginBtn, exitBtn);
 
@@ -1115,6 +1119,8 @@ public class LoginWindow {
         if(shuttingDown)return;
         shuttingDown=true;
         try {
+            if(stage!=null&&stage.getWidth()>0&&stage.getHeight()>0)
+                settings.mainWindowBounds=new WindowBoundsData(stage.getX(),stage.getY(),stage.getWidth(),stage.getHeight());
             if(activeProfile!=null) {
                 saveProfileToModel();
                 profileStore.save(activeProfile);

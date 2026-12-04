@@ -44,7 +44,7 @@ public final class SettingsDialog {
         themeBox.getItems().setAll(ThemeMode.values());
         themeBox.setValue(settings.theme == null ? ThemeMode.SYSTEM : settings.theme);
 
-        CheckBox trayCheck = new CheckBox("Minimize / close to system tray");
+        CheckBox trayCheck = new CheckBox("Window close button hides Wayfar to the system tray");
         trayCheck.setSelected(settings.closeToTray);
 
         CheckBox startMinCheck = new CheckBox("Start minimized to tray");

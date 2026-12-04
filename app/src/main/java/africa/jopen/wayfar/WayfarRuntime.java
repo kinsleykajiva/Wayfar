@@ -11,6 +11,7 @@ import javafx.application.Platform;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Application runtime that assembles the core services and opens the login window.
@@ -26,6 +27,7 @@ public final class WayfarRuntime {
     private final ThemeManager themeManager;
     private TrayManager trayManager;
     private LoginWindow loginWindow;
+    private final AtomicBoolean shuttingDown=new AtomicBoolean();
 
     public WayfarRuntime() {
         this.settings = AppSettings.load();
@@ -77,15 +79,19 @@ public final class WayfarRuntime {
             try {
                 trayManager = new TrayManager(this, loginWindow);
                 trayManager.show();
+                if(trayManager.isAvailable())Platform.setImplicitExit(false);
             } catch (Exception e) {
                 LOG.warn("Could not initialize system tray", e);
             }
         }
+        if(settings.startMinimized&&trayManager!=null&&trayManager.isAvailable())
+            loginWindow.stage().hide();
         
         LOG.info("Wayfar started");
     }
 
     public void shutdown() {
+        if(!shuttingDown.compareAndSet(false,true))return;
         LOG.info("Shutting down Wayfar");
         
         // Close active sessions
@@ -106,6 +112,10 @@ public final class WayfarRuntime {
         }
         
         Platform.exit();
+    }
+
+    public boolean canMinimizeToTray() {
+        return settings.enableTray&&trayManager!=null&&trayManager.isAvailable();
     }
 
     public AppSettings settings() {

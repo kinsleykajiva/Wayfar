@@ -22,16 +22,28 @@ public class TrayManager {
     public void show() {
         Stage stage = loginWindow.stage();
         
-        trayIcon = new FXTrayIcon.Builder(stage, getClass().getResource("/africa/jopen/wayfar/ui/tray-icon.png"))
-            .menuItem("Show", e -> Platform.runLater(() -> {
-                stage.show();
-                stage.toFront();
-            }))
+        trayIcon = new FXTrayIcon.Builder(stage, getClass().getResource("/africa/jopen/wayfar/ui/app-icon.png"))
+            .menuItem("Open Wayfar", e -> Platform.runLater(this::showMainWindow))
             .separator()
-            .menuItem("Exit", e -> Platform.runLater(() -> runtime.shutdown()))
+            .menuItem("Exit Wayfar", e -> Platform.runLater(() -> runtime.shutdown()))
             .applicationTitle("Wayfar")
+            .toolTip("Wayfar — SSH and SFTP")
+            .noDefaultAction()
+            .onAction(e -> Platform.runLater(this::showMainWindow))
             .show()
             .build();
+    }
+
+    public void showMainWindow() {
+        Stage stage=loginWindow.stage();
+        stage.show();
+        if(stage.isIconified())stage.setIconified(false);
+        stage.toFront();
+        stage.requestFocus();
+    }
+
+    public boolean isAvailable() {
+        return trayIcon != null;
     }
 
     public void hide() {
