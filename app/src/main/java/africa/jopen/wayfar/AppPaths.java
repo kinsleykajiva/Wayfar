@@ -71,6 +71,7 @@ public final class AppPaths {
     public Path logsDir()        { return dataDir.resolve("logs"); }
     public Path tempDir()        { return cacheDir.resolve("edit"); }
     public Path keysDir()        { return configDir.resolve("keys"); }
+    public Path profileFilesDir(){ return dataDir.resolve("profiles"); }
     public Path instanceFile()   { return dataDir.resolve("instance.lock"); }
 
     public void ensureDirectories() throws IOException {
@@ -80,6 +81,7 @@ public final class AppPaths {
         Files.createDirectories(logsDir());
         Files.createDirectories(tempDir());
         Files.createDirectories(keysDir());
+        Files.createDirectories(profileFilesDir());
     }
 
     public String describe() {

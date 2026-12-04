@@ -4,6 +4,11 @@ import africa.jopen.wayfar.settings.AppSettings;
 import africa.jopen.wayfar.settings.ThemeMode;
 import atlantafx.base.theme.PrimerDark;
 import atlantafx.base.theme.PrimerLight;
+import atlantafx.base.theme.NordDark;
+import atlantafx.base.theme.NordLight;
+import atlantafx.base.theme.CupertinoDark;
+import atlantafx.base.theme.CupertinoLight;
+import atlantafx.base.theme.Dracula;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -63,11 +68,16 @@ public final class ThemeManager {
 
     public static void apply(AppSettings settings) {
         ThemeMode mode = settings.theme == null ? ThemeMode.SYSTEM : settings.theme;
-        if (mode == ThemeMode.SYSTEM) {
-            applyDark(isOsDark());
-        } else {
-            applyDark(mode == ThemeMode.DARK);
-        }
+        Application.setUserAgentStylesheet(switch (mode) {
+            case SYSTEM -> (isOsDark() ? new PrimerDark() : new PrimerLight()).getUserAgentStylesheet();
+            case LIGHT -> new PrimerLight().getUserAgentStylesheet();
+            case DARK -> new PrimerDark().getUserAgentStylesheet();
+            case NORD_LIGHT -> new NordLight().getUserAgentStylesheet();
+            case NORD_DARK -> new NordDark().getUserAgentStylesheet();
+            case CUPERTINO_LIGHT -> new CupertinoLight().getUserAgentStylesheet();
+            case CUPERTINO_DARK -> new CupertinoDark().getUserAgentStylesheet();
+            case DRACULA -> new Dracula().getUserAgentStylesheet();
+        });
     }
 
     public static void applyDark(boolean dark) {

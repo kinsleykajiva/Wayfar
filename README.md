@@ -10,14 +10,16 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - Profile persistence and secret-store implementations
 - SSH connection, host-key verification, and HTTP CONNECT/SOCKS proxy support
 - Actionable login errors for rejected credentials, host keys, network failures, and key-file problems, with expandable diagnostics
-- AtlantaFX Primer theme, Ikonli icons, system tray integration, and connection log
+- AtlantaFX Primer, Nord, Cupertino and Dracula light/dark theme variations, Ikonli icons, system tray integration, and connection log
 - Settings, profile import from `~/.ssh/config`, and path-memory data model
-- Interactive JediTermFX terminal windows backed by multiplexed SSH shell channels
-- Dual-pane local/remote SFTP browser with navigation, hidden files, single-file transfers, remote mkdir/rename/delete, and overwrite/delete prompts
+- Interactive JediTermFX terminal windows backed by multiplexed SSH shell channels, profile font/scrollback/behavior preferences, copy/paste, and font sizing
+- Dual-pane local/remote SFTP browser with navigation, hidden files, queued/cancellable recursive transfers, per-file size verification, remote mkdir/rename/delete, and overwrite/delete prompts
+- Named `.wayfar` profile files encrypted with AES-GCM; the encryption key is protected by the OS keychain or the encrypted credential vault. SFTP local/remote path history is saved separately per profile.
+- Multiple file selection and recursive, confirmed remote deletion; recent local and remote directories are available from path-history dropdowns.
 
 ### Remaining milestones
-- Terminal polish: preference-backed rendering, explicit terminal tabs, and end-to-end UI tests
-- SFTP: drag-and-drop, transfer queue/cancel/resume, recursive directory transfer, richer overwrite policy, metadata and verification
+- Terminal: selectable terminal color schemes and end-to-end UI tests
+- SFTP: drag-and-drop, richer per-file conflict choices, metadata preservation, symbolic-link transfer, and end-to-end UI tests
 - Edit remote files in place with auto-upload
 - Path memory, bookmarks, and folder-pair workspaces
 - Auto-reconnect with exponential backoff
@@ -118,7 +120,10 @@ Wayfar follows a clean, layered architecture:
 | New SFTP window | `Cmd+Shift+F` / `Ctrl+Shift+F` |
 | Settings | `Cmd+,` / `Ctrl+,` |
 | Terminal window: open another / close current | `Cmd+T` / `Ctrl+T`; `Cmd+W` / `Ctrl+W` |
+| Terminal: copy selection / paste clipboard | `Cmd+C` / `Ctrl+C` copies only when text is selected; `Cmd+V` / `Ctrl+V` pastes (multi-line warning enabled by default) |
+| Terminal: decrease / increase font | `A−` / `A+` toolbar buttons |
 | SFTP: open selected folder / rename / delete | Double-click; use the Rename/Delete actions |
+| SFTP: select multiple items / resume transfer | `Ctrl`/`Cmd`-click or `Shift`-click; use Resume Upload/Download |
 
 ## Configuration
 

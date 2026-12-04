@@ -5,12 +5,20 @@ import africa.jopen.wayfar.session.SessionManager;
 import com.techsenger.jeditermfx.core.TtyConnector;
 import com.techsenger.jeditermfx.core.util.TermSize;
 import com.techsenger.jeditermfx.ui.JediTermFxWidget;
+import com.techsenger.jeditermfx.ui.TerminalPanel;
 import com.techsenger.jeditermfx.ui.settings.DefaultSettingsProvider;
+import com.techsenger.jeditermfx.ui.settings.SettingsProvider;
+import com.techsenger.jeditermfx.core.model.StyleState;
+import com.techsenger.jeditermfx.core.model.TerminalTextBuffer;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToolBar;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
@@ -34,9 +42,14 @@ public final class TerminalWindow {
         stage.setMinWidth(640);
         stage.setMinHeight(400);
 
-        JediTermFxWidget widget = new JediTermFxWidget(100, 30, new DefaultSettingsProvider());
+        TerminalSettings terminalSettings = new TerminalSettings(prefs);
+        FontTerminalWidget widget = new FontTerminalWidget(terminalSettings);
         Button close = new Button("Close");
-        ToolBar toolbar = new ToolBar(close);
+        Button smaller = new Button("A−"), larger = new Button("A+");
+        Button copy = new Button("Copy"), paste = new Button("Paste");
+        Label fontLabel = new Label(prefs.fontFamily + " · " + prefs.fontSize + " pt");
+        ToolBar toolbar = new ToolBar(copy, paste, new javafx.scene.control.Separator(), smaller, fontLabel, larger,
+                new javafx.scene.control.Separator(), close);
         BorderPane root = new BorderPane(widget.getPane());
         root.setTop(toolbar);
         root.setPadding(new Insets(4));
@@ -44,6 +57,20 @@ public final class TerminalWindow {
         AtomicBoolean disposed = new AtomicBoolean();
         final ChannelShell[] channelRef = new ChannelShell[1];
         close.setOnAction(e -> stage.close());
+        copy.setOnAction(e -> copySelection(widget));
+        paste.setOnAction(e -> pasteClipboard(stage, widget, prefs));
+        smaller.setOnAction(e -> {
+            prefs.fontSize = Math.max(8, prefs.fontSize - 1);
+            terminalSettings.fontSize = prefs.fontSize;
+            fontLabel.setText(prefs.fontFamily + " · " + prefs.fontSize + " pt");
+            widget.refreshFont();
+        });
+        larger.setOnAction(e -> {
+            prefs.fontSize = Math.min(36, prefs.fontSize + 1);
+            terminalSettings.fontSize = prefs.fontSize;
+            fontLabel.setText(prefs.fontFamily + " · " + prefs.fontSize + " pt");
+            widget.refreshFont();
+        });
         stage.setOnCloseRequest(e -> {
             if (disposed.compareAndSet(false, true)) {
                 widget.close();
@@ -55,6 +82,11 @@ public final class TerminalWindow {
             boolean shortcut = e.isMetaDown() || e.isControlDown();
             if (shortcut && e.getCode() == KeyCode.T) { newTerminal.run(); e.consume(); }
             if (shortcut && e.getCode() == KeyCode.W) { stage.close(); e.consume(); }
+            String selection = widget.getTerminalPanel().selectedTextProperty().get();
+            if (shortcut && e.getCode() == KeyCode.C && selection != null && !selection.isEmpty()) {
+                copySelection(widget); e.consume();
+            }
+            if (shortcut && e.getCode() == KeyCode.V) { pasteClipboard(stage, widget, prefs); e.consume(); }
         });
         stage.show();
         widget.getPreferredFocusableNode().requestFocus();
@@ -73,6 +105,62 @@ public final class TerminalWindow {
                 });
             }
         });
+    }
+
+    private static void copySelection(JediTermFxWidget widget) {
+        String selected = widget.getTerminalPanel().selectedTextProperty().get();
+        if (selected != null && !selected.isEmpty()) {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(selected);
+            Clipboard.getSystemClipboard().setContent(content);
+        }
+    }
+
+    private static void pasteClipboard(Stage stage, JediTermFxWidget widget, TerminalPrefs prefs) {
+        String text = Clipboard.getSystemClipboard().getString();
+        if (text == null || text.isEmpty() || widget.getTtyConnector() == null) return;
+        if (prefs.safePasteWarning && text.contains("\n")
+                && !Dialogs.confirm(stage, "Paste multiple lines?", "The clipboard contains multiple lines. Pasting may run commands. Continue?")) return;
+        try {
+            widget.getTtyConnector().write(text);
+        } catch (IOException error) {
+            Dialogs.error(stage, "Paste failed", "The terminal could not send clipboard text.", error);
+        }
+    }
+
+    /** JediTermFX reads these preferences through its settings provider. */
+    private static final class TerminalSettings extends DefaultSettingsProvider {
+        private final TerminalPrefs prefs;
+        private volatile int fontSize;
+        private TerminalSettings(TerminalPrefs prefs) {
+            this.prefs = prefs;
+            fontSize = Math.max(8, Math.min(36, prefs.fontSize));
+        }
+        @Override public javafx.scene.text.Font getTerminalFont() {
+            return javafx.scene.text.Font.font(prefs.fontFamily, getTerminalFontSize());
+        }
+        @Override public float getTerminalFontSize() { return fontSize; }
+        @Override public int getBufferMaxLinesCount() { return Math.max(100, prefs.scrollback); }
+        @Override public boolean copyOnSelect() { return prefs.copyOnSelect; }
+        @Override public boolean pasteOnMiddleMouseClick() { return prefs.pasteOnMiddleClick; }
+        @Override public boolean audibleBell() { return prefs.bell; }
+        @Override public int caretBlinkingMs() { return prefs.cursorBlink ? 505 : 0; }
+    }
+
+    private static final class FontTerminalWidget extends JediTermFxWidget {
+        private FontTerminalWidget(SettingsProvider settings) { super(100, 30, settings); }
+        @Override protected TerminalPanel createTerminalPanel(SettingsProvider settings, StyleState style,
+                                                              TerminalTextBuffer buffer) {
+            return new MutableTerminalPanel(settings, buffer, style);
+        }
+        private void refreshFont() { ((MutableTerminalPanel) getTerminalPanel()).refreshFont(); }
+    }
+
+    private static final class MutableTerminalPanel extends TerminalPanel {
+        private MutableTerminalPanel(SettingsProvider settings, TerminalTextBuffer buffer, StyleState style) {
+            super(settings, buffer, style);
+        }
+        private void refreshFont() { reinitFontAndResize(); }
     }
 
     private static final class SshTtyConnector implements TtyConnector {

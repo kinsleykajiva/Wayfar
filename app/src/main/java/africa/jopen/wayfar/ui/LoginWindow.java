@@ -6,6 +6,7 @@ import africa.jopen.wayfar.WayfarRuntime;
 import africa.jopen.wayfar.profile.AuthMethod;
 import africa.jopen.wayfar.profile.Profile;
 import africa.jopen.wayfar.profile.ProfileStore;
+import africa.jopen.wayfar.profile.SecureProfileFile;
 import africa.jopen.wayfar.profile.SecretService;
 import africa.jopen.wayfar.session.ConnectionLog;
 import africa.jopen.wayfar.session.KnownHostsStore;
@@ -22,6 +23,7 @@ import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -90,6 +92,7 @@ public class LoginWindow {
     }
 
     public void show() {
+        secrets.setMasterPasswordProvider(FxPrompts.masterPasswordProvider(() -> stage));
         BorderPane root = new BorderPane();
         root.getStyleClass().add("login-window");
         root.setTop(buildTopBar());
@@ -173,7 +176,10 @@ public class LoginWindow {
         duplicateProfile.setOnAction(e -> saveProfileAs());
         MenuItem deleteProfile = new MenuItem("Delete current profile…", Icons.icon(Icons.DELETE, 15));
         deleteProfile.setOnAction(e -> deleteProfile());
-        profileActions.getItems().addAll(newProfile, duplicateProfile, new SeparatorMenuItem(), deleteProfile);
+        MenuItem importProfile = new MenuItem("Open .wayfar profile…", Icons.icon(Icons.FOLDER_OPEN, 15));
+        importProfile.setOnAction(e -> importSecureProfile());
+        profileActions.getItems().addAll(newProfile, duplicateProfile, importProfile,
+                new SeparatorMenuItem(), deleteProfile);
         Button saveProfile = new Button("Save", Icons.icon(Icons.SAVE, 15));
         saveProfile.setTooltip(new Tooltip("Save current profile"));
         saveProfile.setAccessibleText("Save current profile");
@@ -650,6 +656,12 @@ public class LoginWindow {
                 passwordField.setText(storedPassword);
             }
         }
+        if (secrets != null) {
+            activeProfile.keyPassphrase = secrets.getSecret(secrets.keyPassphraseKey(activeProfile));
+            if (activeProfile.proxy != null) {
+                activeProfile.proxy.password = secrets.getSecret(secrets.proxyPasswordKey(activeProfile));
+            }
+        }
 
         // Clear connection log
         logArea.clear();
@@ -856,10 +868,12 @@ public class LoginWindow {
         }
         saveProfileToModel();
         profileStore.save(activeProfile);
-        String name = "New profile";
-        int suffix = 2;
-        while (hasProfileName(name)) {
-            name = "New profile " + suffix++;
+        String name = FxPrompts.textInput("New Profile", "Name for this profile:", "New profile");
+        if (name == null || name.isBlank()) return;
+        name = name.trim();
+        if (hasProfileName(name)) {
+            Dialogs.warn(stage, "Name already in use", "Choose a unique profile name.");
+            return;
         }
         Profile created = Profile.createDefault(name);
         profileStore.save(created);
@@ -890,8 +904,70 @@ public class LoginWindow {
 
     private void saveProfile() {
         saveProfileToModel();
+        if (!passwordField.getText().isBlank()) {
+            activeProfile.storePassword = true;
+            storePasswordCheck.setSelected(true);
+        }
+        if (activeProfile.storePassword && !passwordField.getText().isEmpty())
+            secrets.setSecret(secrets.passwordKey(activeProfile), passwordField.getText());
+        if (activeProfile.keyPassphrase != null && !activeProfile.keyPassphrase.isBlank())
+            secrets.setSecret(secrets.keyPassphraseKey(activeProfile), activeProfile.keyPassphrase);
         profileStore.save(activeProfile);
+        Profile snapshot = activeProfile.copy();
+        snapshot.id = activeProfile.id;
+        snapshot.storePassword = activeProfile.storePassword;
+        snapshot.password = passwordField.getText();
+        snapshot.keyPassphrase = activeProfile.keyPassphrase;
+        snapshot.proxy.password = activeProfile.proxy == null ? "" : activeProfile.proxy.password;
+        Thread.ofVirtual().name("save-wayfar-profile").start(() -> {
+            try {
+                String proxyPassword = snapshot.proxy.password;
+                if ((proxyPassword == null || proxyPassword.isBlank()) && snapshot.proxy.useAuthentication)
+                    proxyPassword = secrets.getSecret(secrets.proxyPasswordKey(snapshot));
+                var file = SecureProfileFile.save(AppPaths.defaultPaths().profileFilesDir(), snapshot,
+                        snapshot.password, snapshot.keyPassphrase, proxyPassword, secrets);
+                Platform.runLater(() -> Toasts.show("Encrypted profile saved: " + file));
+            } catch (Exception error) {
+                Platform.runLater(() -> Dialogs.error(stage, "Profile save failed",
+                        "Could not create the encrypted .wayfar profile. Check credential-store access and try again.", error));
+            }
+        });
         Toasts.show("Profile saved: " + activeProfile.name);
+    }
+
+    private void importSecureProfile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Open encrypted Wayfar profile");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Wayfar profiles", "*.wayfar"));
+        java.io.File selected = chooser.showOpenDialog(stage);
+        if (selected == null) return;
+        Thread.ofVirtual().name("open-wayfar-profile").start(() -> {
+            try {
+                SecureProfileFile.Contents content = SecureProfileFile.load(selected.toPath(), secrets);
+                Profile imported = content.profile;
+                imported.id = java.util.UUID.randomUUID().toString();
+                imported.password = content.password;
+                imported.keyPassphrase = content.keyPassphrase;
+                imported.storePassword = content.password != null && !content.password.isBlank();
+                if (imported.proxy != null) imported.proxy.password = content.proxyPassword;
+                if (imported.storePassword) secrets.setSecret(secrets.passwordKey(imported), content.password);
+                if (content.keyPassphrase != null && !content.keyPassphrase.isBlank())
+                    secrets.setSecret(secrets.keyPassphraseKey(imported), content.keyPassphrase);
+                if (imported.proxy != null && content.proxyPassword != null && !content.proxyPassword.isBlank())
+                    secrets.setSecret(secrets.proxyPasswordKey(imported), content.proxyPassword);
+                Platform.runLater(() -> {
+                    profileStore.add(imported);
+                    profilePicker.getItems().setAll(profileStore.loadAll());
+                    Profile saved = profileStore.findById(imported.id).orElse(imported);
+                    profilePicker.setValue(saved);
+                    switchProfile(saved);
+                    Toasts.show("Opened profile: " + saved.name);
+                });
+            } catch (Exception error) {
+                Platform.runLater(() -> Dialogs.error(stage, "Could not open .wayfar profile",
+                        "This file is encrypted for a different Wayfar credential store, or its contents are damaged.", error));
+            }
+        });
     }
 
     private boolean hasProfileName(String name) {
@@ -910,9 +986,19 @@ public class LoginWindow {
         if (newName == null || newName.isBlank()) return;
         Profile copy = activeProfile.copy();
         copy.name = newName.trim();
+        copy.password = activeProfile.password;
+        copy.keyPassphrase = activeProfile.keyPassphrase;
+        copy.storePassword = !passwordField.getText().isBlank();
+        copy.proxy.password = activeProfile.proxy == null ? "" : activeProfile.proxy.password;
         profileStore.save(copy);
+        if (copy.storePassword) secrets.setSecret(secrets.passwordKey(copy), passwordField.getText());
+        if (copy.keyPassphrase != null && !copy.keyPassphrase.isBlank())
+            secrets.setSecret(secrets.keyPassphraseKey(copy), copy.keyPassphrase);
+        if (copy.proxy.useAuthentication && copy.proxy.password != null && !copy.proxy.password.isBlank())
+            secrets.setSecret(secrets.proxyPasswordKey(copy), copy.proxy.password);
         profilePicker.getItems().add(copy);
         profilePicker.setValue(copy);
+        saveProfile();
         Toasts.show("Profile duplicated: " + copy.name);
     }
 
