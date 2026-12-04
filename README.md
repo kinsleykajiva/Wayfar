@@ -16,11 +16,15 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - Dual-pane local/remote SFTP browser with navigation, hidden files, queued/cancellable recursive transfers, per-file size verification, remote mkdir/rename/delete, and overwrite/delete prompts
 - Named `.wayfar` profile files encrypted with AES-GCM; the encryption key is protected by the OS keychain or the encrypted credential vault. SFTP local/remote path history is saved separately per profile.
 - Multiple file selection and recursive, confirmed remote deletion; recent local and remote directories are available from path-history dropdowns.
+- Pane-specific right-click menus, a clear active-pane focus treatment, local and remote rename/delete/create actions, and confirmed remote POSIX permission editing.
+- Remote **Edit…** downloads a private Wayfar temp working copy, opens the configured editor or OS-associated app, watches for saves, and offers verified upload-back with a remote-change conflict check. **Open with…** lets you specify another editor command.
+- Local and remote rows show native associated-program icons where the OS provides them, with file-type icons as a fallback. Disconnect discards active remote-edit caches.
+- Drag-and-drop copies local items locally, queues uploads from local files (including external drops), and queues downloads by dropping remote selections into the local pane.
 
 ### Remaining milestones
 - Terminal: selectable terminal color schemes and end-to-end UI tests
-- SFTP: drag-and-drop, richer per-file conflict choices, metadata preservation, symbolic-link transfer, and end-to-end UI tests
-- Edit remote files in place with auto-upload
+- SFTP: richer per-file conflict choices, metadata preservation, symbolic-link transfer, and end-to-end UI tests
+- Edit remote files in place with save monitoring and conflict-aware upload
 - Path memory, bookmarks, and folder-pair workspaces
 - Auto-reconnect with exponential backoff
 - Server actions panel for one-click commands

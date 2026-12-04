@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class TerminalWindow {
     private TerminalWindow() {}
 
-    public static void open(Stage owner, SessionManager manager, TerminalPrefs prefs, Runnable newTerminal) {
+    public static Stage open(Stage owner, SessionManager manager, TerminalPrefs prefs, Runnable newTerminal) {
         Stage stage = new Stage();
         stage.initOwner(owner);
         stage.setTitle("Terminal — " + manager.profile().target());
@@ -94,6 +94,7 @@ public final class TerminalWindow {
         Thread.ofVirtual().name("terminal-open").start(() -> {
             try {
                 ChannelShell channel = manager.openShell(100, 30, prefs);
+                if(disposed.get()){channel.close(true);return;}
                 channelRef[0] = channel;
                 widget.setTtyConnector(new SshTtyConnector(channel));
                 Platform.runLater(widget::start);
@@ -105,6 +106,7 @@ public final class TerminalWindow {
                 });
             }
         });
+        return stage;
     }
 
     private static void copySelection(JediTermFxWidget widget) {

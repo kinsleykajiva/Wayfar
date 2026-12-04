@@ -27,6 +27,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Main profile and connection window. It keeps connection setup central and
@@ -46,6 +47,7 @@ public class LoginWindow {
     private Profile activeProfile;
     private SessionManager sessionManager;
     private ConnectionLog connectionLog;
+    private final List<Stage> sessionWindows = new CopyOnWriteArrayList<>();
 
     // UI Components
     private ComboBox<Profile> profilePicker;
@@ -70,6 +72,7 @@ public class LoginWindow {
     
     // Current logged-in state
     private boolean isLoggedIn = false;
+    private boolean shuttingDown;
 
     public LoginWindow(Stage stage, ProfileStore profileStore, KnownHostsStore knownHosts,
                        SecretService secrets, AppSettings settings, WayfarRuntime runtime) {
@@ -615,8 +618,7 @@ public class LoginWindow {
         exitBtn = new Button("Exit");
         exitBtn.setGraphic(Icons.icon(Icons.CLOSE, 16));
         exitBtn.setOnAction(e -> {
-            settings.save();
-            Platform.exit();
+            stage.close();
         });
 
         buttonBox.getChildren().addAll(state, spacer, terminalBtn, sftpBtn, loginBtn, exitBtn);
@@ -788,10 +790,22 @@ public class LoginWindow {
     }
 
     private void logout() {
-        if (sessionManager != null) {
-            sessionManager.disconnect();
-            sessionManager = null;
+        SessionManager closingSession=sessionManager;
+        try {
+            saveProfileToModel();
+            profileStore.save(activeProfile);
+            settings.lastProfileId=activeProfile.id;
+            settings.save();
+        } catch(RuntimeException error) {
+            Dialogs.error(stage,"Could not save profile state",
+                    "Wayfar could not save the latest profile settings before logout.",error);
         }
+        closeSessionWindows();
+        if(closingSession!=null) {
+            africa.jopen.wayfar.edit.RemoteEditSession.discardFor(closingSession);
+            closingSession.disconnect();
+        }
+        sessionManager = null;
 
         isLoggedIn = false;
         loginBtn.setText("Login");
@@ -1007,7 +1021,9 @@ public class LoginWindow {
             Dialogs.warn(stage, "Not connected", "Log in before opening a terminal session.");
             return;
         }
-        TerminalWindow.open(stage, sessionManager, activeProfile.terminal.copy(), this::openTerminal);
+        Stage window=TerminalWindow.open(stage, sessionManager, activeProfile.terminal, this::openTerminal);
+        sessionWindows.add(window);
+        window.setOnHidden(e->sessionWindows.remove(window));
     }
 
     private void openSftp() {
@@ -1015,7 +1031,9 @@ public class LoginWindow {
             Dialogs.warn(stage, "Not connected", "Log in before opening the SFTP file browser.");
             return;
         }
-        SftpWindow.open(stage, sessionManager, activeProfile);
+        Stage window=SftpWindow.open(stage, sessionManager, activeProfile, settings);
+        sessionWindows.add(window);
+        window.setOnHidden(e->sessionWindows.remove(window));
     }
 
     private void showProfileSettings() {
@@ -1094,9 +1112,32 @@ public class LoginWindow {
     }
 
     public void shutdown() {
-        if (sessionManager != null) {
-            sessionManager.shutdown();
+        if(shuttingDown)return;
+        shuttingDown=true;
+        try {
+            if(activeProfile!=null) {
+                saveProfileToModel();
+                profileStore.save(activeProfile);
+                settings.lastProfileId=activeProfile.id;
+            }
+            settings.save();
+        } catch(RuntimeException error) {
+            // Continue teardown even if a local state write fails.
         }
+        closeSessionWindows();
+        africa.jopen.wayfar.edit.RemoteEditSession.closeAll();
+        if (sessionManager != null) {
+            africa.jopen.wayfar.edit.RemoteEditSession.discardFor(sessionManager);
+            sessionManager.shutdown();
+            sessionManager=null;
+        }
+    }
+
+    private void closeSessionWindows() {
+        for(Stage window:List.copyOf(sessionWindows)) {
+            try{window.close();}catch(RuntimeException ignored){}
+        }
+        sessionWindows.clear();
     }
 
     public Stage stage() {

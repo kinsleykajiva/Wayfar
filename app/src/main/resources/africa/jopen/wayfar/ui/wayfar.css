@@ -243,6 +243,52 @@
     -fx-max-height: 10;
 }
 
+/* Dual-pane file manager: make the active side unmistakable. */
+.sftp-pane {
+    -fx-padding: 10;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 10;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 10;
+}
+
+.sftp-pane-focused {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-background-color: -color-bg-subtle;
+    -fx-effect: dropshadow(gaussian, derive(-color-accent-emphasis, 68%), 9, 0.14, 0, 1);
+}
+
+.sftp-pane-heading {
+    -fx-alignment: center-left;
+    -fx-spacing: 8;
+    -fx-padding: 4 2 7 2;
+}
+
+.sftp-pane-heading .label:first-child {
+    -fx-font-size: 10px;
+    -fx-font-weight: 800;
+    -fx-text-fill: -color-fg-muted;
+}
+
+.sftp-pane-focused .sftp-pane-heading .label:first-child {
+    -fx-text-fill: -color-accent-emphasis;
+}
+
+.sftp-pane .table-view {
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+}
+
+.sftp-pane .table-row-cell:selected {
+    -fx-background-color: derive(-color-accent-emphasis, 74%);
+    -fx-text-background-color: -color-fg-default;
+}
+
+.sftp-pane .table-row-cell:focused:selected {
+    -fx-background-color: derive(-color-accent-emphasis, 62%);
+}
+
 .status-connected {
     -fx-background-color: #22c55e;
 }
