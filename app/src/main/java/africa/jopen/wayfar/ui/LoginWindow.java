@@ -752,8 +752,8 @@ public class LoginWindow {
                     loginBtn.setGraphic(Icons.icon(Icons.CONNECT, 16));
                     connectionStateLabel.setText("Connection failed");
                     connectionStateDot.setFill(Color.web("#ef4444"));
-                    String message = SessionManager.friendly(error);
-                    Dialogs.error("Connection Failed", message, error.toString());
+                    String message = SessionManager.friendly(error, activeProfile.target());
+                    Dialogs.error(stage, "Connection Failed", message, error);
                 } else {
                     onLoginSuccess();
                 }

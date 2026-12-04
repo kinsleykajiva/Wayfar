@@ -9,6 +9,7 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 ### Implemented foundation (not yet release-complete)
 - Profile persistence and secret-store implementations
 - SSH connection, host-key verification, and HTTP CONNECT/SOCKS proxy support
+- Actionable login errors for rejected credentials, host keys, network failures, and key-file problems, with expandable diagnostics
 - AtlantaFX Primer theme, Ikonli icons, system tray integration, and connection log
 - Settings, profile import from `~/.ssh/config`, and path-memory data model
 

@@ -13,7 +13,6 @@ import org.apache.sshd.client.auth.keyboard.UserInteraction;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.channel.ClientChannelEvent;
-import org.apache.sshd.client.future.AuthFuture;
 import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
@@ -30,7 +29,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.nio.channels.UnresolvedAddressException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.PublicKey;
@@ -243,7 +249,29 @@ public final class SessionManager {
             long connectMs = Math.max(1, (System.nanoTime() - startNs) / 1_000_000L);
             Fx.run(() -> latencyMs.set(connectMs));
             this.session = s;
-            log.success("Connection established with " + s.getServerVersion());
+            log.info("TCP connection opened to " + profile.displayHost() + ":" + profile.port
+                    + "; completing SSH handshake...");
+            Set<ClientSession.ClientSessionEvent> handshake = s.waitFor(
+                    EnumSet.of(ClientSession.ClientSessionEvent.WAIT_AUTH,
+                            ClientSession.ClientSessionEvent.CLOSED,
+                            ClientSession.ClientSessionEvent.TIMEOUT),
+                    Duration.ofSeconds(25));
+            if (serverKeyVerifier.wasRejected()) {
+                throw new IOException("The SSH host key was rejected or could not be verified");
+            }
+            if (!handshake.contains(ClientSession.ClientSessionEvent.WAIT_AUTH)) {
+                if (handshake.contains(ClientSession.ClientSessionEvent.TIMEOUT)) {
+                    throw new SocketTimeoutException("Timed out waiting for the SSH handshake and host-key verification");
+                }
+                throw new IOException("The server closed the connection before the SSH handshake completed");
+            }
+            String serverVersion = s.getServerVersion();
+            if (serverVersion == null || serverVersion.isBlank()) {
+                throw new IOException("The SSH handshake completed without a server identification string");
+            }
+            log.success("SSH handshake established with " + serverVersion);
+            setState(SessionState.AUTHENTICATING);
+            authenticate(s, serverKeyVerifier);
             PublicKey serverKey = serverKeyVerifier.verifiedServerKey();
             if (serverKey == null) {
                 throw new IOException("The SSH server did not provide a verifiable host key");
@@ -255,11 +283,9 @@ public final class SessionManager {
             String mac = s.getNegotiatedKexParameter(KexProposalOption.C2SMAC);
             String kex = s.getNegotiatedKexParameter(KexProposalOption.ALGORITHMS);
             log.info("Key exchange: " + kex + " · cipher " + cipher + " · MAC " + mac);
-            setState(SessionState.AUTHENTICATING);
-            authenticate(s);
             log.success("Authentication completed");
             ConnectionInfo info = new ConnectionInfo(
-                    s.getServerVersion(), serverKeyAlgorithm, fingerprint, cipher, mac, kex);
+                    serverVersion, serverKeyAlgorithm, fingerprint, cipher, mac, kex);
             Fx.run(() -> connectionInfo.set(info));
             setState(SessionState.CONNECTED);
             reconnectAttempt.set(0);
@@ -267,15 +293,19 @@ public final class SessionManager {
         } catch (Exception e) {
             closeQuietly();
             setState(SessionState.ERROR);
-            String message = friendly(e);
+            String message = friendly(e, profile.target());
             log.error("Connection failed: " + message);
+            String details = diagnosticSummary(e);
+            if (!details.isBlank()) {
+                log.error("Connection detail: " + ConnectionLog.redact(details));
+            }
             throw e;
         } finally {
             connecting.set(false);
         }
     }
 
-    private void authenticate(ClientSession s) throws Exception {
+    private void authenticate(ClientSession s, WayfarServerKeyVerifier serverKeyVerifier) throws Exception {
         if (profile.keyboardInteractiveFallback || profile.authMethod == AuthMethod.KEYBOARD_INTERACTIVE) {
             s.setUserInteraction(new UserInteraction() {
                 @Override
@@ -316,9 +346,16 @@ public final class SessionManager {
             }
         }
 
-        AuthFuture auth = s.auth().verify(Duration.ofSeconds(40));
+        try {
+            s.auth().verify(Duration.ofSeconds(40));
+        } catch (Exception e) {
+            if (serverKeyVerifier.verifiedServerKey() != null) {
+                throw new AuthenticationFailure(e);
+            }
+            throw e;
+        }
         if (!s.isAuthenticated()) {
-            throw new IOException("The server did not accept the credentials");
+            throw new AuthenticationFailure(null);
         }
     }
 
@@ -338,6 +375,15 @@ public final class SessionManager {
         String keyPath = profile.privateKeyPath;
         if (keyPath == null || keyPath.isBlank()) {
             throw new IllegalStateException("Choose a private key file first");
+        }
+        Path keyFile;
+        try {
+            keyFile = Path.of(keyPath);
+        } catch (java.nio.file.InvalidPathException e) {
+            throw new IOException("Private key path is invalid: " + keyPath, e);
+        }
+        if (!Files.isRegularFile(keyFile) || !Files.isReadable(keyFile)) {
+            throw new IOException("Private key file does not exist or cannot be read: " + keyPath);
         }
         String passphrase = profile.keyPassphrase;
         if (passphrase == null || passphrase.isEmpty()) {
@@ -466,7 +512,7 @@ public final class SessionManager {
                 log.success("Reconnected to " + profile.target());
                 notifyReconnected();
             } catch (Exception e) {
-                log.error("Reconnect failed: " + friendly(e));
+            log.error("Reconnect failed: " + friendly(e, profile.target()));
                 scheduleReconnect();
             }
         });
@@ -647,31 +693,136 @@ public final class SessionManager {
     }
 
     public static String friendly(Throwable error) {
-        Throwable e = error;
-        while (e.getCause() != null && (e.getMessage() == null || e.getMessage().isBlank())) {
-            e = e.getCause();
+        return friendly(error, "the server");
+    }
+
+    public static String friendly(Throwable error, String target) {
+        String endpoint = target == null || target.isBlank() ? "the server" : target;
+        StringBuilder causes = new StringBuilder();
+        boolean authenticationFailure = false;
+        boolean unknownHost = false;
+        boolean refused = false;
+        boolean noRoute = false;
+        boolean timeout = false;
+        boolean missingKeyFile = false;
+        boolean keyProblem = false;
+        boolean proxyProblem = false;
+        boolean hostKeyProblem = false;
+        boolean closed = false;
+        boolean protocolProblem = false;
+        boolean algorithmProblem = false;
+
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable current = error; current != null && seen.add(current); current = current.getCause()) {
+            String type = current.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
+            String message = current.getMessage();
+            String part = type + " " + (message == null ? "" : message);
+            causes.append(part).append('\n');
+            String lower = part.toLowerCase(java.util.Locale.ROOT);
+
+            authenticationFailure |= current instanceof AuthenticationFailure
+                    || containsAny(lower, "authentication failed", "authentication failure", "authentication rejected",
+                    "auth fail", "did not accept the credentials", "no more authentication methods",
+                    "userauth", "permission denied", "invalid credentials");
+            unknownHost |= current instanceof UnknownHostException || current instanceof UnresolvedAddressException
+                    || containsAny(lower, "unknown host", "unresolved address", "name or service not known", "nodename nor servname");
+            refused |= current instanceof ConnectException || lower.contains("connection refused");
+            noRoute |= current instanceof NoRouteToHostException || containsAny(lower, "no route to host", "network is unreachable");
+            timeout |= current instanceof SocketTimeoutException || containsAny(lower, "timed out", "timeout");
+            missingKeyFile |= current instanceof NoSuchFileException || containsAny(lower, "no such file", "file not found");
+            keyProblem |= containsAny(lower, "private key", "key pair", "passphrase", "invalid key", "unable to load key", "failed to load key");
+            proxyProblem |= containsAny(lower, "proxy", "socks", "http connect tunnel");
+            hostKeyProblem |= containsAny(lower, "host key", "server key did not validate", "server key rejected", "fingerprint");
+            closed |= containsAny(lower, "connection reset", "connection closed", "eofexception", "remote side closed");
+            protocolProblem |= containsAny(lower, "not an ssh packet", "invalid server identification",
+                    "did not receive identification string", "protocol mismatch", "bad protocol version identification");
+            algorithmProblem |= containsAny(lower, "no matching key exchange", "no matching cipher", "no matching mac",
+                    "no matching host key", "no matching signature algorithm", "algorithm negotiation");
         }
-        String message = e.getMessage();
-        if (message == null || message.isBlank()) {
-            message = e.getClass().getSimpleName();
+
+        String all = causes.toString().toLowerCase(java.util.Locale.ROOT);
+        boolean authenticationStageTimeout = authenticationFailure && timeout;
+        if (authenticationStageTimeout) {
+            return "Authentication with " + endpoint + " timed out. Check that the server's authentication service is responding, then retry.";
         }
-        String lower = message.toLowerCase();
-        if (lower.contains("auth fail") || lower.contains("did not accept")) {
-            return "Authentication failed. Check the username, password or key.";
+        if (authenticationFailure) {
+            return "The server rejected the login for " + endpoint
+                    + ". Check the username, password, selected authentication method, and whether your public key is authorized.";
         }
-        if (lower.contains("connection refused")) {
-            return "The server refused the connection on port " + ".";
+        if (hostKeyProblem) {
+            return "The host key for " + endpoint + " could not be verified. Review the fingerprint and known-hosts entry before retrying.";
         }
-        if (lower.contains("unknown host") || lower.contains("unresolved")) {
-            return "The host name could not be resolved. Check the spelling and your network.";
+        if (missingKeyFile && keyProblem) {
+            return "The private key file for " + endpoint + " could not be found or read. Check the selected path and file permissions.";
         }
-        if (lower.contains("timeout") || lower.contains("timed out")) {
-            return "The connection timed out. The server may be unreachable or a firewall is blocking it.";
+        if (keyProblem) {
+            return "The private key for " + endpoint + " could not be loaded. Check that it is a supported SSH key and that its passphrase is correct.";
         }
-        if (lower.contains("host key")) {
-            return "The host key could not be verified. The connection was stopped for your safety.";
+        if (all.contains("choose a private key file")) {
+            return "No private key is selected for " + endpoint + ". Select a key file or choose another authentication method.";
         }
-        return message;
+        if (all.contains("no password supplied")) {
+            return "No password was provided for " + endpoint + ". Enter a password or choose another authentication method.";
+        }
+        if (unknownHost) {
+            return "The host name for " + endpoint + " could not be resolved. Check the spelling, DNS, and network connection.";
+        }
+        if (proxyProblem) {
+            return "The proxy connection for " + endpoint + " failed. Check the proxy type, address, port, and credentials.";
+        }
+        if (algorithmProblem) {
+            return "Wayfar and " + endpoint + " could not agree on secure SSH algorithms. Update the server or review its SSH algorithm configuration.";
+        }
+        if (protocolProblem) {
+            return endpoint + " did not respond as an SSH server. Verify the host and port, especially if the server uses a nonstandard SSH port.";
+        }
+        if (refused) {
+            return "The connection to " + endpoint + " was refused. Check the host and port, and confirm the SSH service is running.";
+        }
+        if (noRoute) {
+            return "There is no network route to " + endpoint + ". Check your network, VPN, firewall, or proxy settings.";
+        }
+        if (timeout) {
+            return "The connection to " + endpoint + " timed out. Check server reachability, port, firewall, and proxy settings.";
+        }
+        if (closed) {
+            return "The server at " + endpoint + " closed the connection before setup completed. Check that the port serves SSH and review the connection details.";
+        }
+        String cause = diagnosticSummary(error);
+        return "Could not complete the SSH connection to " + endpoint
+                + (cause.isBlank() ? "." : " (" + cause + ").")
+                + " Check the host, port, authentication settings, and connection details below.";
+    }
+
+    private static String diagnosticSummary(Throwable error) {
+        Throwable selected = error;
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable current = error; current != null && seen.add(current); current = current.getCause()) {
+            if (current.getMessage() != null && !current.getMessage().isBlank()) {
+                selected = current;
+            }
+        }
+        if (selected == null) {
+            return "";
+        }
+        String type = selected.getClass().getSimpleName();
+        String message = selected.getMessage();
+        return type + (message == null || message.isBlank() ? "" : ": " + message);
+    }
+
+    private static boolean containsAny(String text, String... fragments) {
+        for (String fragment : fragments) {
+            if (text.contains(fragment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final class AuthenticationFailure extends IOException {
+        private AuthenticationFailure(Throwable cause) {
+            super("SSH authentication was rejected by the server", cause);
+        }
     }
 
     /** Convenience for tests and diagnostics. */
