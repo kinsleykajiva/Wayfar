@@ -2,6 +2,11 @@
 
 ## Technical Stack
 
+### Decision: Open terminal and SFTP as independent stages on shared SSH session
+**When**: M3/M4 initial UI implementation, 2026-12-04
+**Rationale**: Keep the main login window responsive and preserve the existing one-session-per-profile design. Terminal and transfer tasks use separate SSH channels and virtual threads.
+**Trade-offs**: The first SFTP iteration focuses on common single-file operations; queues, recursive transfers, cancellation, and resume remain future work.
+
 ### Decision: Add dependencies only for an active implementation need
 **When**: Dependency review, 2026-12-04
 **Rationale**:

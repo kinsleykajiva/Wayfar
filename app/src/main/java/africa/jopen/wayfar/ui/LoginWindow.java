@@ -921,8 +921,7 @@ public class LoginWindow {
             Dialogs.warn(stage, "Not connected", "Log in before opening a terminal session.");
             return;
         }
-        Dialogs.info(stage, "Terminal workspace",
-                "Your SSH connection is active. The terminal workspace window is not implemented in this build yet.");
+        TerminalWindow.open(stage, sessionManager, activeProfile.terminal.copy(), this::openTerminal);
     }
 
     private void openSftp() {
@@ -930,8 +929,7 @@ public class LoginWindow {
             Dialogs.warn(stage, "Not connected", "Log in before opening the SFTP file browser.");
             return;
         }
-        Dialogs.info(stage, "SFTP file browser",
-                "Your SSH connection is active. The SFTP browser window is not implemented in this build yet.");
+        SftpWindow.open(stage, sessionManager, activeProfile);
     }
 
     private void showProfileSettings() {

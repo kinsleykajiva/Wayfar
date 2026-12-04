@@ -12,10 +12,12 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - Actionable login errors for rejected credentials, host keys, network failures, and key-file problems, with expandable diagnostics
 - AtlantaFX Primer theme, Ikonli icons, system tray integration, and connection log
 - Settings, profile import from `~/.ssh/config`, and path-memory data model
+- Interactive JediTermFX terminal windows backed by multiplexed SSH shell channels
+- Dual-pane local/remote SFTP browser with navigation, hidden files, single-file transfers, remote mkdir/rename/delete, and overwrite/delete prompts
 
 ### Remaining milestones
-- SSH terminal with full VT100/xterm-256color support, copy/paste, tabs
-- Dual-pane SFTP with drag-and-drop, transfer queue, resume
+- Terminal polish: preference-backed rendering, explicit terminal tabs, and end-to-end UI tests
+- SFTP: drag-and-drop, transfer queue/cancel/resume, recursive directory transfer, richer overwrite policy, metadata and verification
 - Edit remote files in place with auto-upload
 - Path memory, bookmarks, and folder-pair workspaces
 - Auto-reconnect with exponential backoff
@@ -115,6 +117,8 @@ Wayfar follows a clean, layered architecture:
 | New terminal | `Cmd+T` / `Ctrl+T` |
 | New SFTP window | `Cmd+Shift+F` / `Ctrl+Shift+F` |
 | Settings | `Cmd+,` / `Ctrl+,` |
+| Terminal window: open another / close current | `Cmd+T` / `Ctrl+T`; `Cmd+W` / `Ctrl+W` |
+| SFTP: open selected folder / rename / delete | Double-click; use the Rename/Delete actions |
 
 ## Configuration
 

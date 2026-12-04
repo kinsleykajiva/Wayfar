@@ -14,9 +14,9 @@ are complete. **Later** includes code that is present but incomplete or unverifi
 | SSH authentication and sessions | Broad auth in Bitvise/MobaXterm; reusable sessions in Termius | Later | Verify supported auth methods, multiplexed channels, timeout and reconnect behavior |
 | Host keys and secrets | Host-key prompts and protected credential stores | Later | Verify OS keychain availability/fallback, mismatch handling, management UI, and redaction |
 | Proxy and SSH config import | Proxy support in major clients; SSH config import in WinSCP/MobaXterm | Later | Exercise proxy types and importer; add user-facing errors and tests |
-| SSH terminal | Bitvise, MobaXterm, and Termius provide interactive terminals | Later | Build lazy terminal window, PTY lifecycle, input, resize, scrollback, tabs, and tests |
-| Dual-pane SFTP | Bitvise/WinSCP/MobaXterm provide dual-pane file workflows | Later | Implement both panes, background listings, navigation, selection, and keyboard access |
-| Transfers and file operations | WinSCP/FileZilla provide queues and robust file operations | Later | Implement queue, progress/cancel/resume, verification, conflict prompts, destructive-action confirmation |
+| SSH terminal | Bitvise, MobaXterm, and Termius provide interactive terminals | Later | JediTermFX window, shared-session PTY, interactive input/output, and resize channel are implemented; add settings integration, tab management, UI tests, and real-server validation |
+| Dual-pane SFTP | Bitvise/WinSCP/MobaXterm provide dual-pane file workflows | Later | Local/remote listings, navigation, hidden files, selection, and background I/O are implemented; add keyboard-rich navigation and UI tests |
+| Transfers and file operations | WinSCP/FileZilla provide queues and robust file operations | Later | Single-file upload/download and confirmed overwrite/delete plus remote mkdir/rename are implemented; queue/cancel/resume, recursive directories, transfer verification, and UI tests remain |
 | Path memory and workspaces | Competitors provide recents/bookmarks; WinSCP has synchronized browsing | Later | Persist recents/bookmarks and folder-pair workspaces per profile |
 | Remote file editing | Bitvise/WinSCP support external editing and change checks | Later | Implement watcher, upload, conflict handling, and cleanup |
 | Recovery and tray | Bitvise/MobaXterm/Termius provide status and recovery actions | Later | Verify tray lifecycle; add reconnect, reset, cancellation, and crash recovery |
