@@ -171,14 +171,32 @@ Avoid adding dependencies without justification. Prefer JDK built-ins and existi
 
 ## Packaging
 
-### Create installers
+### Create self-contained installers
+
+Installers must be built on their target OS and architecture with JDK 27 and the native
+`jpackage` tools available. The generated installer includes a reduced runtime image; end users
+do not need a separate JDK/JRE installed. macOS package signing/notarization and Windows code
+signing require maintainer certificates and are not performed by these local scripts.
 
 ```bash
-./mvnw -Ppackage clean verify
+# macOS
+./scripts/package.sh dmg
+
+# Linux
+./scripts/package.sh deb       # or rpm
+
+# Windows PowerShell
+./scripts/package.ps1 exe      # or msi
 ```
 
-The current `package` profile prepares runtime dependencies. It does not yet invoke `jlink`
-or `jpackage`; native installer generation remains an M8 deliverable.
+The installer is written to `dist/`. Build each CPU architecture on a matching runner (Apple
+Silicon vs Intel, Windows x64 vs ARM64, Linux x64 vs ARM64); cross-building native JavaFX packages
+is not supported by these scripts.
+
+The SSH/SFTP transfer implementation streams files with a fixed-size buffer instead of loading a
+whole remote file into memory. Directory listings still require metadata for the current directory;
+very large single directories can therefore use additional memory while displayed.
+
 
 ## Milestones
 
