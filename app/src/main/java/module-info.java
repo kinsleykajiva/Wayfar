@@ -19,8 +19,9 @@ module africa.jopen.wayfar {
     requires java.desktop;
     requires java.logging;
     requires java.prefs;
-
-    exports africa.jopen.wayfar;
+	requires java.net.http;
+	
+	exports africa.jopen.wayfar;
     exports africa.jopen.wayfar.ui;
     exports africa.jopen.wayfar.tray;
     exports africa.jopen.wayfar.profile to com.fasterxml.jackson.databind;
