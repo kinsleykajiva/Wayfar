@@ -6,8 +6,6 @@ module africa.jopen.wayfar {
     requires org.kordamp.ikonli.javafx;
     requires org.kordamp.ikonli.materialdesign2;
 
-    // Apache MINA SSHD stays on the classpath due split packages; WayfarApp adds the read edge at startup.
-
     requires com.techsenger.jeditermfx.core;
     requires com.techsenger.jeditermfx.ui;
     requires org.jetbrains.annotations;
