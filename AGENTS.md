@@ -15,7 +15,7 @@ This file is read by **OpenCode** and **Google Antigravity** (and any other AGEN
 - Terminal: JediTerm core + JavaFX Canvas renderer (fallback: xterm.js in WebView, lazy-loaded).
 - Storage: JSON in the OS app-data folder (Jackson). No heavy DB.
 - Packaging: jlink + jpackage, AppCDS for startup.
-  jdk- /Users/xuser/Library/Java/JavaVirtualMachines/liberica-full-27.0.1.1
+- jdk- /Users/xuser/Library/Java/JavaVirtualMachines/liberica-full-27.0.1.1
 ## Commands
 - Run: `./mvnw -pl app javafx:run` (requires JDK 27 via `JAVA_HOME`)
 - Test: `./mvnw verify` (requires JDK 27 via `JAVA_HOME`)
@@ -43,3 +43,7 @@ If the real commands differ, fix this section immediately.
 
 ## Definition of done (per feature)
 Works on Windows, macOS and Linux; has tests; handles errors with a friendly message and a Details expander; no UI freeze; icons and tooltips present; keyboard accessible; documented.
+
+
+Lets make use  of java fx concurrency package tied to the ui to keep it reactive.
+Always keep the ui reactive using javafx bindings

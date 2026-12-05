@@ -745,9 +745,7 @@ public class LoginWindow {
         );
 
         // Bind log to UI
-        connectionLog.entries().addListener((javafx.collections.ListChangeListener<? super africa.jopen.wayfar.session.LogEntry>) change -> {
-            Fx.run(() -> updateLogDisplay());
-        });
+        connectionLog.entries().addListener((javafx.collections.ListChangeListener<? super africa.jopen.wayfar.session.LogEntry>) change -> Fx.run(this::updateLogDisplay));
 
         // Connect in background
         loginBtn.setDisable(true);

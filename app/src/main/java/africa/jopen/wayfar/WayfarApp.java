@@ -33,7 +33,7 @@ public final class WayfarApp extends Application {
         super.stop();
     }
 
-    public static void main(String[] args) {
+    static void main(String[] args) {
         launch(args);
     }
 }
