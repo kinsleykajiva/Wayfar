@@ -10,6 +10,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
 import javafx.scene.layout.*;
+import org.kordamp.ikonli.Ikon;
 import javafx.stage.Stage;
 
 import java.io.File;
@@ -153,9 +154,29 @@ public final class FtpWindow {
     private static TableView<Row> createTable() {
         TableView<Row> table = new TableView<>();
         table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        TableColumn<Row, String> name = new TableColumn<>("Name");
-        name.setCellValueFactory(value -> new javafx.beans.property.SimpleStringProperty(
-                (value.getValue().directory() ? "▸  " : "") + value.getValue().name()));
+        TableColumn<Row, Row> name = new TableColumn<>("Name");
+        name.setCellValueFactory(value -> new javafx.beans.property.ReadOnlyObjectWrapper<>(value.getValue()));
+        name.setCellFactory(column -> new TableCell<>() {
+            @Override protected void updateItem(Row item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                    return;
+                }
+                Ikon glyph = fileTypeIcon(item);
+                var icon = Icons.icon(glyph, 17);
+                icon.getStyleClass().add(item.directory() ? "ftp-entry-icon-folder" : "ftp-entry-icon-file");
+                StackPane badge = new StackPane(icon);
+                badge.getStyleClass().add("ftp-entry-icon-badge");
+                Label label = new Label(item.name());
+                label.getStyleClass().add("ftp-entry-name");
+                HBox content = new HBox(9, badge, label);
+                content.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(content);
+                setText(null);
+            }
+        });
         name.setPrefWidth(280);
         TableColumn<Row, String> size = new TableColumn<>("Size");
         size.setCellValueFactory(value -> new javafx.beans.property.SimpleStringProperty(
@@ -167,6 +188,21 @@ public final class FtpWindow {
         table.getColumns().setAll(name, size, modified);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         return table;
+    }
+
+    private static Ikon fileTypeIcon(Row row) {
+        if (row.directory()) return Icons.FOLDER;
+        String name = row.name();
+        int dot = name.lastIndexOf('.');
+        String extension = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
+        if (java.util.Set.of("png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "heic", "tif", "tiff").contains(extension))
+            return Icons.IMAGE;
+        if (java.util.Set.of("java", "kt", "js", "ts", "py", "c", "h", "cpp", "go", "rs", "sh",
+                "xml", "json", "yaml", "yml", "toml", "md", "txt", "html", "css").contains(extension))
+            return Icons.CODE;
+        if (java.util.Set.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "odt", "csv").contains(extension))
+            return Icons.DOCUMENT;
+        return Icons.FILE;
     }
 
     private static void loadLocal(Stage stage, TextField directory, TableView<Row> table, Label status,
