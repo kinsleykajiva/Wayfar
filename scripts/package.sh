@@ -16,13 +16,20 @@ case "$(uname -s)" in
 esac
 
 ./mvnw -pl app clean verify -Ppackage
-JAR=(app/target/wayfar-*.jar)
-[[ -f "${JAR[0]}" ]] || { echo "Application JAR not found" >&2; exit 1; }
-VERSION="$(basename "${JAR[0]}" .jar | sed 's/^wayfar-//; s/-SNAPSHOT$//')"
+JARS=(app/target/wayfar-*.jar)
+JAR="${JARS[0]}"
+[[ -f "$JAR" ]] || { echo "Application JAR not found" >&2; exit 1; }
+VERSION="$(basename "$JAR" .jar | sed 's/^wayfar-//')"
+PACKAGE_INPUT="$(mktemp -d "${TMPDIR:-/tmp}/wayfar-package.XXXXXX")"
+trap 'rm -rf "$PACKAGE_INPUT"' EXIT
+cp "$JAR" "$PACKAGE_INPUT/"
+cp app/target/modules/*.jar "$PACKAGE_INPUT/"
+VERSION="${VERSION%-SNAPSHOT}"
 mkdir -p dist
 jpackage \
   --type "$TYPE" --name Wayfar --app-version "$VERSION" \
-  --input app/target/modules --main-jar "$(basename "${JAR[0]}")" \
+  --input "$PACKAGE_INPUT" --main-jar "$(basename "$JAR")" \
+  --icon app/src/main/resources/africa/jopen/wayfar/ui/app-icon.icns \
   --main-class africa.jopen.wayfar.WayfarApp --dest dist \
   --vendor Wayfar --description "Wayfar SSH and SFTP client" \
   --java-options "--enable-native-access=javafx.graphics" \

@@ -6,12 +6,14 @@
 
     <groupId>africa.jopen</groupId>
     <artifactId>wayfar-parent</artifactId>
-    <version>0.1.1</version>
+    <version>${revision}</version>
     <packaging>pom</packaging>
     <name>Wayfar</name>
     <description>Modern JavaFX SSH and SFTP client</description>
 
     <properties>
+        <!-- Update this once to version the parent, app, UI, and installers. -->
+        <revision>1.0.0-SNAPSHOT</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>27</maven.compiler.release>
         <java.version>27</java.version>

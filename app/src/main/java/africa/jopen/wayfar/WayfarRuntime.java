@@ -75,8 +75,7 @@ public final class WayfarRuntime {
         );
         loginWindow.show();
         if (settings.checkUpdates) {
-            UpdateChecker.check(loginWindow.stage(), WayfarApp.class.getPackage().getImplementationVersion() == null
-                    ? "1.0.0-SNAPSHOT" : WayfarApp.class.getPackage().getImplementationVersion(), false);
+            UpdateChecker.check(loginWindow.stage(), WayfarApp.version(), false);
         }
         
         // Initialize tray icon if enabled

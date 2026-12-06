@@ -1,10 +1,21 @@
 package africa.jopen.wayfar;
 
 import javafx.application.Application;
+import javafx.embed.swing.SwingFXUtils;
 import javafx.stage.Stage;
+
+import java.awt.Taskbar;
+import java.util.logging.Logger;
 
 /** Application entry point. The real shell is assembled by {@link WayfarRuntime}. */
 public final class WayfarApp extends Application {
+    private static final Logger LOG = Logger.getLogger(WayfarApp.class.getName());
+
+    public static String version() {
+        String version = WayfarApp.class.getPackage().getImplementationVersion();
+        return version == null ? "development" : version;
+    }
+
     static {
         // SSHD's split packages are loaded in the unnamed module. Add the read edge here so
         // IDE launches and packaged launches work even when they do not inherit Maven VM options.
@@ -21,8 +32,24 @@ public final class WayfarApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        applyNativeApplicationIcon();
         runtime = new WayfarRuntime();
         runtime.start(stage);
+    }
+
+    private static void applyNativeApplicationIcon() {
+        try {
+            if (Taskbar.isTaskbarSupported()
+                    && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                var iconUrl = WayfarApp.class.getResource("/africa/jopen/wayfar/ui/app-icon.png");
+                if (iconUrl != null) {
+                    var image = javax.imageio.ImageIO.read(iconUrl);
+                    if (image != null) Taskbar.getTaskbar().setIconImage(image);
+                }
+            }
+        } catch (Exception e) {
+            LOG.fine("Native taskbar icon is unavailable: " + e.getMessage());
+        }
     }
 
     @Override

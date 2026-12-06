@@ -564,7 +564,7 @@ public class LoginWindow {
         Label appName = new Label("Wayfar");
         appName.setStyle("-fx-font-size: 24px; -fx-font-weight: bold;");
 
-        Label version = new Label("Version 1.0.0-SNAPSHOT");
+        Label version = new Label("Version " + africa.jopen.wayfar.WayfarApp.version());
         Label description = new Label("Modern SSH and SFTP client");
         Label copyright = new Label("© 2026");
 
