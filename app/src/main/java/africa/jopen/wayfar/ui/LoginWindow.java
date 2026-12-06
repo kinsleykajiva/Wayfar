@@ -4,6 +4,7 @@ import africa.jopen.wayfar.AppPaths;
 import africa.jopen.wayfar.Fx;
 import africa.jopen.wayfar.WayfarRuntime;
 import africa.jopen.wayfar.profile.AuthMethod;
+import africa.jopen.wayfar.profile.ConnectionType;
 import africa.jopen.wayfar.profile.Profile;
 import africa.jopen.wayfar.profile.ProfileStore;
 import africa.jopen.wayfar.profile.SecureProfileFile;
@@ -53,8 +54,15 @@ public class LoginWindow {
     private ComboBox<Profile> profilePicker;
     private Label profileHeader;
     private Label profileSubtitle;
+    private Label loginSubtitle;
+    private Label authHintLabel;
+    private Label authGroupLabel;
+    private Label connectionTypeNote;
     private Circle profileColorDot;
     private TabPane tabs;
+    private ComboBox<ConnectionType> connectionTypeCombo;
+    private VBox connectionToolsCard;
+    private HBox authMethodRow, fallbackRow, elevationRow;
     private Button terminalBtn, sftpBtn;
     private Button loginBtn, exitBtn;
     private TextArea logArea;
@@ -148,7 +156,7 @@ public class LoginWindow {
 
         Label brand = new Label("WAYFAR");
         brand.getStyleClass().add("brand-mark");
-        Label brandCaption = new Label("SSH CLIENT");
+        Label brandCaption = new Label("SSH / FTP CLIENT");
         brandCaption.getStyleClass().add("brand-caption");
         VBox brandBlock = new VBox(1, brand, brandCaption);
 
@@ -219,10 +227,13 @@ public class LoginWindow {
                     setGraphic(null);
                 } else {
                     Label name = new Label(profile.name);
+                    ConnectionType type = profile.connectionType == null ? ConnectionType.SSH : profile.connectionType;
+                    Label protocol = new Label(type.label());
+                    protocol.getStyleClass().add(type == ConnectionType.FTP ? "profile-protocol-ftp" : "profile-protocol-ssh");
                     Label target = new Label(profile.host == null || profile.host.isBlank()
                             ? "Not configured" : profile.target());
                     target.getStyleClass().add("muted");
-                    VBox labels = new VBox(1, name, target);
+                    VBox labels = new VBox(1, new HBox(6, name, protocol), target);
                     setText(null);
                     setGraphic(new HBox(8, colorDot(profile.colorTag, 9), labels));
                 }
@@ -268,9 +279,9 @@ public class LoginWindow {
 
         Label heading = new Label("Connect to a server");
         heading.getStyleClass().add("screen-heading");
-        Label subtitle = new Label("Choose a saved profile or enter the SSH connection details.");
-        subtitle.getStyleClass().add("screen-subtitle");
-        VBox intro = new VBox(3, heading, subtitle);
+        loginSubtitle = new Label("Choose a saved profile or enter the SSH connection details.");
+        loginSubtitle.getStyleClass().add("screen-subtitle");
+        VBox intro = new VBox(3, heading, loginSubtitle);
 
         // Server group
         VBox serverGroup = new VBox(12);
@@ -279,6 +290,12 @@ public class LoginWindow {
         serverLabel.getStyleClass().add("section-title");
         Label serverHint = new Label("Where should Wayfar connect?");
         serverHint.getStyleClass().add("muted");
+        connectionTypeCombo = new ComboBox<>();
+        connectionTypeCombo.getItems().setAll(ConnectionType.values());
+        connectionTypeCombo.setMaxWidth(Double.MAX_VALUE);
+        connectionTypeCombo.setOnAction(e -> onConnectionTypeChanged());
+        connectionTypeNote = new Label();
+        connectionTypeNote.getStyleClass().add("connection-type-note");
         hostField = new TextField();
         hostField.setPromptText("hostname or IP address");
         hostField.setPrefColumnCount(30);
@@ -286,15 +303,16 @@ public class LoginWindow {
         portField.setPrefColumnCount(7);
         HBox hostRow = labelledField("Host name", hostField);
         HBox portRow = labelledField("Port", portField);
-        serverGroup.getChildren().addAll(serverLabel, serverHint, hostRow, portRow);
+        serverGroup.getChildren().addAll(serverLabel, serverHint,
+                labelledField("Connection type", connectionTypeCombo), connectionTypeNote, hostRow, portRow);
 
         // Authentication group
         VBox authGroup = new VBox(12);
         authGroup.getStyleClass().add("section-card");
-        Label authLabel = new Label("Authentication");
-        authLabel.getStyleClass().add("section-title");
-        Label authHint = new Label("How should Wayfar authenticate?");
-        authHint.getStyleClass().add("muted");
+        authGroupLabel = new Label("Authentication");
+        authGroupLabel.getStyleClass().add("section-title");
+        authHintLabel = new Label("How should Wayfar authenticate?");
+        authHintLabel.getStyleClass().add("muted");
         usernameField = new TextField();
         usernameField.setPromptText("your account name");
         authMethodCombo = new ComboBox<>();
@@ -309,12 +327,12 @@ public class LoginWindow {
         elevationCombo = new ComboBox<>();
         elevationCombo.getItems().addAll("None", "sudo", "su");
         elevationCombo.setValue("None");
-        authGroup.getChildren().addAll(authLabel, authHint,
-                labelledField("Username", usernameField),
-                labelledField("Authentication method", authMethodCombo),
-                labelledField("Password", passwordField),
-                storePasswordCheck, keyboardInteractiveFallbackCheck,
-                labelledField("Elevation", elevationCombo));
+        authMethodRow = labelledField("Authentication method", authMethodCombo);
+        fallbackRow = new HBox(keyboardInteractiveFallbackCheck);
+        elevationRow = labelledField("Elevation", elevationCombo);
+        authGroup.getChildren().addAll(authGroupLabel, authHintLabel,
+                labelledField("Username", usernameField), authMethodRow,
+                labelledField("Password", passwordField), storePasswordCheck, fallbackRow, elevationRow);
         onAuthMethodChanged();
 
         HBox cards = new HBox(16, serverGroup, authGroup);
@@ -334,10 +352,10 @@ public class LoginWindow {
                 toolButton(Icons.KEY, "Client key manager", this::showClientKeyManager),
                 toolButton(Icons.HELP, "Help & shortcuts", () -> ShortcutsDialog.show(stage)));
         linksBox.getStyleClass().add("connection-tools");
-        VBox tools = new VBox(8, toolsHeading, toolsHint, linksBox);
-        tools.getStyleClass().add("tools-card");
+        connectionToolsCard = new VBox(8, toolsHeading, toolsHint, linksBox);
+        connectionToolsCard.getStyleClass().add("tools-card");
 
-        content.getChildren().addAll(intro, cards, tools);
+        content.getChildren().addAll(intro, cards, connectionToolsCard);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
@@ -636,9 +654,11 @@ public class LoginWindow {
         if (activeProfile == null) return;
 
         // Update header
-        profileHeader.setText("Profile: " + activeProfile.name);
+        connectionTypeCombo.setValue(activeProfile.connectionType == null
+                ? ConnectionType.SSH : activeProfile.connectionType);
         updateProfileSummary();
-        stage.setTitle(activeProfile.windowTitle("SSH Client"));
+        stage.setTitle(activeProfile.windowTitle(activeProfile.connectionType == ConnectionType.FTP
+                ? "FTP Client" : "SSH Client"));
         terminalBtn.setVisible(isLoggedIn);
         terminalBtn.setManaged(isLoggedIn);
         sftpBtn.setVisible(isLoggedIn);
@@ -648,6 +668,7 @@ public class LoginWindow {
         hostField.setText(activeProfile.host);
         portField.setText(String.valueOf(activeProfile.port));
         usernameField.setText(activeProfile.username);
+        updateConnectionTypeControls();
         authMethodCombo.setValue(activeProfile.authMethod);
         storePasswordCheck.setSelected(activeProfile.storePassword);
         keyboardInteractiveFallbackCheck.setSelected(activeProfile.keyboardInteractiveFallback);
@@ -680,7 +701,8 @@ public class LoginWindow {
     }
 
     private void updateProfileSummary() {
-        profileHeader.setText("Profile: " + activeProfile.name);
+        ConnectionType type = activeProfile.connectionType == null ? ConnectionType.SSH : activeProfile.connectionType;
+        profileHeader.setText("Profile: " + activeProfile.name + "  ·  " + type.label());
         String host = activeProfile.host == null || activeProfile.host.isBlank()
                 ? "Not configured" : activeProfile.target();
         String lastConnected = activeProfile.lastConnectedAt == null ? "Never connected"
@@ -694,12 +716,69 @@ public class LoginWindow {
         }
     }
 
+    private void onConnectionTypeChanged() {
+        if (activeProfile == null || connectionTypeCombo.getValue() == null) return;
+        ConnectionType previous = activeProfile.connectionType == null ? ConnectionType.SSH : activeProfile.connectionType;
+        ConnectionType selected = connectionTypeCombo.getValue();
+        if (previous != selected && portField != null) {
+            String currentPort = portField.getText().trim();
+            if (currentPort.equals(Integer.toString(previous.defaultPort()))) {
+                portField.setText(Integer.toString(selected.defaultPort()));
+            }
+        }
+        activeProfile.connectionType = selected;
+        if (connectionTypeNote != null) updateConnectionTypeControls();
+        updateProfileSummary();
+        if (stage != null) stage.setTitle(activeProfile.windowTitle(
+                selected == ConnectionType.FTP ? "FTP Client" : "SSH Client"));
+    }
+
+    private void updateConnectionTypeControls() {
+        boolean ftp = activeProfile.connectionType == ConnectionType.FTP;
+        loginSubtitle.setText(ftp
+                ? "FTP-only profile selected: this connection will not use SSH."
+                : "Choose a saved profile or enter the SSH connection details.");
+        authHintLabel.setText(ftp
+                ? "FTP server login credentials."
+                : "How should Wayfar authenticate?");
+        authGroupLabel.setText(ftp ? "FTP credentials" : "Authentication");
+        connectionTypeNote.setText(ftp
+                ? "FTP only: this profile will not open an SSH connection. FTP file transfer is not available yet."
+                : "SSH profile: terminal and file transfer use SSH and SFTP.");
+        authMethodRow.setVisible(!ftp);
+        authMethodRow.setManaged(!ftp);
+        fallbackRow.setVisible(!ftp);
+        fallbackRow.setManaged(!ftp);
+        elevationRow.setVisible(!ftp);
+        elevationRow.setManaged(!ftp);
+        connectionToolsCard.setVisible(!ftp);
+        connectionToolsCard.setManaged(!ftp);
+        if (tabs != null && tabs.getTabs().size() > 3) {
+            for (int index : new int[]{2, 3}) {
+                Tab sshTab = tabs.getTabs().get(index);
+                sshTab.setDisable(ftp);
+                sshTab.setTooltip(ftp ? new Tooltip("This screen is for SSH profiles.") : null);
+            }
+        }
+        loginBtn.setText(ftp && !isLoggedIn ? "FTP not available yet" : isLoggedIn ? "Log out" : "Login");
+        loginBtn.setTooltip(ftp && !isLoggedIn
+                ? new Tooltip("FTP-only profiles are identified and saved, but FTP connections are not implemented yet.")
+                : null);
+        if (profilePicker != null) {
+            profilePicker.setCellFactory(list -> profileCell());
+            profilePicker.setButtonCell(profileCell());
+        }
+        onAuthMethodChanged();
+    }
+
     private void saveProfileToModel() {
+        activeProfile.connectionType = connectionTypeCombo.getValue() == null
+                ? ConnectionType.SSH : connectionTypeCombo.getValue();
         activeProfile.host = hostField.getText().trim();
         try {
             activeProfile.port = Integer.parseInt(portField.getText().trim());
         } catch (NumberFormatException e) {
-            activeProfile.port = 22;
+            activeProfile.port = activeProfile.connectionType.defaultPort();
         }
         activeProfile.username = usernameField.getText().trim();
         activeProfile.authMethod = authMethodCombo.getValue();
@@ -716,6 +795,11 @@ public class LoginWindow {
     }
 
     private void toggleLogin() {
+        if (!isLoggedIn && activeProfile.connectionType == ConnectionType.FTP) {
+            Dialogs.warn(stage, "FTP is not available yet",
+                    "This profile is marked FTP only. Wayfar will not try SSH. FTP transfers will be available when FTP support is implemented.");
+            return;
+        }
         if (isLoggedIn) {
             logout();
         } else {
@@ -812,6 +896,7 @@ public class LoginWindow {
         isLoggedIn = false;
         loginBtn.setText("Login");
         loginBtn.setGraphic(Icons.icon(Icons.CONNECT, 16));
+        updateConnectionTypeControls();
         terminalBtn.setVisible(false);
         terminalBtn.setManaged(false);
         sftpBtn.setVisible(false);
@@ -847,7 +932,8 @@ public class LoginWindow {
 
     private void onAuthMethodChanged() {
         AuthMethod method = authMethodCombo.getValue();
-        boolean needsPassword = method == AuthMethod.PASSWORD || method == AuthMethod.KEYBOARD_INTERACTIVE;
+        boolean ftp = activeProfile != null && activeProfile.connectionType == ConnectionType.FTP;
+        boolean needsPassword = ftp || method == AuthMethod.PASSWORD || method == AuthMethod.KEYBOARD_INTERACTIVE;
         passwordField.getParent().setVisible(needsPassword);
         passwordField.getParent().setManaged(needsPassword);
         storePasswordCheck.setVisible(needsPassword);
@@ -1091,7 +1177,8 @@ public class LoginWindow {
             profileStore.save(activeProfile);
             updateProfileSummary();
             profilePicker.setButtonCell(profileCell());
-            stage.setTitle(activeProfile.windowTitle("SSH Client"));
+            stage.setTitle(activeProfile.windowTitle(activeProfile.connectionType == ConnectionType.FTP
+                    ? "FTP Client" : "SSH Client"));
         }
     }
 

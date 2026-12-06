@@ -13,6 +13,7 @@ public class Profile {
     public String host = "";
     public int port = 22;
     public String username = "";
+    public ConnectionType connectionType = ConnectionType.SSH;
 
     public AuthMethod authMethod = AuthMethod.PASSWORD;
     public String privateKeyPath = "";
@@ -118,6 +119,7 @@ public class Profile {
         p.host = host;
         p.port = port;
         p.username = username;
+        p.connectionType = connectionType == null ? ConnectionType.SSH : connectionType;
         p.authMethod = authMethod;
         p.privateKeyPath = privateKeyPath;
         p.storePassword = false;

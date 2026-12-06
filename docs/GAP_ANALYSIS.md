@@ -10,7 +10,7 @@ are complete. **Later** includes code that is present but incomplete or unverifi
 
 | Area | Competitor baseline | Wayfar status | Remaining work |
 |---|---|---|---|
-| Profiles and login window | Bitvise profile/login tabs; Termius profile library | Later | Named, encrypted `.wayfar` profile save/import and protected credential restore are implemented; finish profile CRUD, favorites, tab settings, log/error flows, and tests |
+| Profiles and login window | Bitvise profile/login tabs; Termius profile library | Later | Saved profiles now explicitly identify SSH + SFTP versus FTP-only in the picker and login form; legacy profiles default to SSH. FTP transport, profile CRUD polish, favorites, tab settings, log/error flows, and tests remain |
 | SSH authentication and sessions | Broad auth in Bitvise/MobaXterm; reusable sessions in Termius | Later | Verify supported auth methods, multiplexed channels, timeout and reconnect behavior |
 | Host keys and secrets | Host-key prompts and protected credential stores | Later | Verify OS keychain availability/fallback, mismatch handling, management UI, and redaction |
 | Proxy and SSH config import | Proxy support in major clients; SSH config import in WinSCP/MobaXterm | Later | Exercise proxy types and importer; add user-facing errors and tests |

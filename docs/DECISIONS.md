@@ -106,6 +106,13 @@ arrangement before producing a jlink runtime.
 
 ## Architecture Patterns
 
+### Decision: Store connection type on each profile and show it throughout the login UI
+**When**: 2026-12-06
+**Rationale**: FTP-only profiles must be distinguishable from SSH profiles and must never be sent through the SSH connector.
+**Alternatives considered**: Infer FTP from port number; use a separate profile list.
+**Trade-offs**: Existing profiles default to SSH; FTP profiles can be saved now, while FTP transport remains future work.
+**Implementation notes**: `ConnectionType` is persisted by Jackson; the UI identifies FTP-only profiles and prevents SSH login attempts.
+
 ### Decision: One SSH Connection Per Profile
 **When**: Session management design  
 **Rationale**:

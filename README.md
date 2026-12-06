@@ -21,10 +21,12 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - Local and remote rows show native associated-program icons where the OS provides them, with file-type icons as a fallback. Disconnect discards active remote-edit caches.
 - Drag-and-drop copies local items locally, queues uploads from local files (including external drops), and queues downloads by dropping remote selections into the local pane.
 - The close-window button hides Wayfar to its system tray while keeping sessions alive. Tray click/**Open Wayfar** restores the main window; **Exit Wayfar** closes all windows and sessions.
+- Saved profiles show their connection type (**SSH + SFTP** or **FTP only**) in the profile picker and login screen. FTP-only profiles never fall back to SSH; FTP transport is not implemented yet.
 
 ### Remaining milestones
 - Terminal: selectable terminal color schemes and end-to-end UI tests
 - SFTP: richer per-file conflict choices, metadata preservation, symbolic-link transfer, and end-to-end UI tests
+- FTP-only profile transport and file transfers
 - Edit remote files in place with save monitoring and conflict-aware upload
 - Path memory, bookmarks, and folder-pair workspaces
 - Auto-reconnect with exponential backoff

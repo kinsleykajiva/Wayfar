@@ -127,8 +127,11 @@ public final class ProfileStore {
             if (p.name == null || p.name.isBlank()) {
                 p.name = "Profile";
             }
+            if (p.connectionType == null) {
+                p.connectionType = ConnectionType.SSH;
+            }
             if (p.port <= 0 || p.port > 65535) {
-                p.port = 22;
+                p.port = p.connectionType.defaultPort();
             }
             if (p.terminal == null) {
                 p.terminal = new TerminalPrefs();
