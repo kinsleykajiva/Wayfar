@@ -2,7 +2,7 @@ package africa.jopen.wayfar.update;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Window;
@@ -13,22 +13,27 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 
 /** Non-blocking GitHub Releases checker. It only notifies and opens the official release page. */
 public final class UpdateChecker {
     private static final URI LATEST = URI.create("https://api.github.com/repos/kinsleykajiva/Wayfar/releases/latest");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Executor BACKGROUND = command -> Thread.ofVirtual().name("wayfar-update-check").start(command);
 
     private UpdateChecker() { }
 
     public static void check(Window owner, String currentVersion, boolean notifyIfCurrent) {
-        CompletableFuture.supplyAsync(() -> fetch(currentVersion), BACKGROUND)
-                .thenAccept(result -> Platform.runLater(() -> show(owner, result, notifyIfCurrent)))
-                .exceptionally(error -> null);
+        Task<Result> task = new Task<>() {
+            @Override
+            protected Result call() {
+                return fetch(currentVersion);
+            }
+        };
+        task.setOnSucceeded(event -> show(owner, task.getValue(), notifyIfCurrent));
+        task.setOnFailed(event -> {
+            // Update checks are optional; a network failure should not interrupt startup.
+        });
+        Thread.ofVirtual().name("wayfar-update-check").start(task);
     }
 
     private static Result fetch(String current) {
@@ -37,16 +42,16 @@ public final class UpdateChecker {
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "Wayfar-Desktop-Update-Check").GET().build();
             HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) return new Result(null, null, false);
+            if (response.statusCode() != 200) return new Result(null, null, false, null);
             JsonNode release = JSON.readTree(response.body());
             String tag = release.path("tag_name").asText("");
             String url = release.path("html_url").asText("");
             String notes = release.path("body").asText("");
-            if (tag.isBlank() || url.isBlank()) return new Result(null, null, false);
+            if (tag.isBlank() || url.isBlank()) return new Result(null, null, false, null);
             String latest = tag.replaceFirst("^[vV]", "");
             return new Result(latest, url, compare(latest, current) > 0, notes);
         } catch (Exception ignored) {
-            return new Result(null, null, false);
+            return new Result(null, null, false, null);
         }
     }
 
