@@ -10,6 +10,7 @@ import africa.jopen.wayfar.profile.ProfileStore;
 import africa.jopen.wayfar.profile.SecureProfileFile;
 import africa.jopen.wayfar.profile.SecretService;
 import africa.jopen.wayfar.session.ConnectionLog;
+import africa.jopen.wayfar.session.FtpSessionManager;
 import africa.jopen.wayfar.session.KnownHostsStore;
 import africa.jopen.wayfar.session.SessionManager;
 import africa.jopen.wayfar.settings.AppSettings;
@@ -47,6 +48,7 @@ public class LoginWindow {
     // Current session state
     private Profile activeProfile;
     private SessionManager sessionManager;
+    private FtpSessionManager ftpSessionManager;
     private ConnectionLog connectionLog;
     private final List<Stage> sessionWindows = new CopyOnWriteArrayList<>();
 
@@ -743,7 +745,7 @@ public class LoginWindow {
                 : "How should Wayfar authenticate?");
         authGroupLabel.setText(ftp ? "FTP credentials" : "Authentication");
         connectionTypeNote.setText(ftp
-                ? "FTP only: this profile will not open an SSH connection. FTP file transfer is not available yet."
+                ? "FTP only: this profile connects directly to FTP. SSH is never used for this profile."
                 : "SSH profile: terminal and file transfer use SSH and SFTP.");
         authMethodRow.setVisible(!ftp);
         authMethodRow.setManaged(!ftp);
@@ -760,10 +762,8 @@ public class LoginWindow {
                 sshTab.setTooltip(ftp ? new Tooltip("This screen is for SSH profiles.") : null);
             }
         }
-        loginBtn.setText(ftp && !isLoggedIn ? "FTP not available yet" : isLoggedIn ? "Log out" : "Login");
-        loginBtn.setTooltip(ftp && !isLoggedIn
-                ? new Tooltip("FTP-only profiles are identified and saved, but FTP connections are not implemented yet.")
-                : null);
+        loginBtn.setText(ftp && !isLoggedIn ? "Connect (FTP)" : isLoggedIn ? "Log out" : "Login");
+        loginBtn.setTooltip(ftp && !isLoggedIn ? new Tooltip("Connect directly to this FTP server.") : null);
         if (profilePicker != null) {
             profilePicker.setCellFactory(list -> profileCell());
             profilePicker.setButtonCell(profileCell());
@@ -795,11 +795,6 @@ public class LoginWindow {
     }
 
     private void toggleLogin() {
-        if (!isLoggedIn && activeProfile.connectionType == ConnectionType.FTP) {
-            Dialogs.warn(stage, "FTP is not available yet",
-                    "This profile is marked FTP only. Wayfar will not try SSH. FTP transfers will be available when FTP support is implemented.");
-            return;
-        }
         if (isLoggedIn) {
             logout();
         } else {
@@ -814,6 +809,11 @@ public class LoginWindow {
         // Validate
         if (!activeProfile.isRunnable()) {
             Dialogs.error("Missing Information", "Please fill in host, port, and username before connecting.", "");
+            return;
+        }
+
+        if (activeProfile.connectionType == ConnectionType.FTP) {
+            connectFtp();
             return;
         }
 
@@ -855,17 +855,46 @@ public class LoginWindow {
         });
     }
 
+    private void connectFtp() {
+        if (!Dialogs.confirm(stage, "Standard FTP is unencrypted",
+                "FTP sends your username, password, and files without encryption. Use this only on a trusted network or with a server you trust. Connect to "
+                        + activeProfile.target() + "?")) return;
+        ftpSessionManager = new FtpSessionManager(activeProfile);
+        loginBtn.setDisable(true);
+        loginBtn.setText("Connecting...");
+        connectionStateLabel.setText("Connecting to FTP server " + activeProfile.target());
+        connectionStateDot.setFill(Color.web("#f59e0b"));
+        showConnectionActivity(true);
+        ftpSessionManager.connect().whenComplete((result, error) -> Fx.run(() -> {
+            if (error != null) {
+                ftpSessionManager.close();
+                ftpSessionManager = null;
+                loginBtn.setDisable(false);
+                loginBtn.setGraphic(Icons.icon(Icons.CONNECT, 16));
+                updateConnectionTypeControls();
+                connectionStateLabel.setText("FTP connection failed");
+                connectionStateDot.setFill(Color.web("#ef4444"));
+                Dialogs.error(stage, "FTP connection failed",
+                        "Wayfar could not connect to the FTP server. Check the host, port, credentials, and server FTP settings.", error);
+            } else {
+                onLoginSuccess();
+            }
+        }));
+    }
+
     private void onLoginSuccess() {
         isLoggedIn = true;
         loginBtn.setText("Log out");
         loginBtn.setGraphic(Icons.icon(Icons.LOGOUT, 16));
         loginBtn.setDisable(false);
 
-        terminalBtn.setVisible(true);
-        terminalBtn.setManaged(true);
+        boolean ftp = activeProfile.connectionType == ConnectionType.FTP;
+        terminalBtn.setVisible(!ftp);
+        terminalBtn.setManaged(!ftp);
         sftpBtn.setVisible(true);
         sftpBtn.setManaged(true);
-        connectionStateLabel.setText("Connected to " + activeProfile.target());
+        sftpBtn.setText(ftp ? "FTP files" : "SFTP files");
+        connectionStateLabel.setText("Connected to " + activeProfile.target() + (ftp ? " (FTP)" : " (SSH)"));
         connectionStateDot.setFill(Color.web("#22c55e"));
         showConnectionActivity(true);
 
@@ -892,6 +921,10 @@ public class LoginWindow {
             closingSession.disconnect();
         }
         sessionManager = null;
+        if (ftpSessionManager != null) {
+            ftpSessionManager.close();
+            ftpSessionManager = null;
+        }
 
         isLoggedIn = false;
         loginBtn.setText("Login");
@@ -901,6 +934,7 @@ public class LoginWindow {
         terminalBtn.setManaged(false);
         sftpBtn.setVisible(false);
         sftpBtn.setManaged(false);
+        sftpBtn.setText(activeProfile.connectionType == ConnectionType.FTP ? "FTP files" : "SFTP files");
         connectionStateLabel.setText("Not connected");
         connectionStateDot.setFill(Color.web("#94a3b8"));
         logPane.setExpanded(false);
@@ -1105,7 +1139,7 @@ public class LoginWindow {
     }
 
     private void openTerminal() {
-        if (!isLoggedIn || sessionManager == null) {
+        if (!isLoggedIn || sessionManager == null || activeProfile.connectionType == ConnectionType.FTP) {
             Dialogs.warn(stage, "Not connected", "Log in before opening a terminal session.");
             return;
         }
@@ -1115,6 +1149,16 @@ public class LoginWindow {
     }
 
     private void openSftp() {
+        if (activeProfile.connectionType == ConnectionType.FTP) {
+            if (!isLoggedIn || ftpSessionManager == null) {
+                Dialogs.warn(stage, "Not connected", "Connect to the FTP server before opening its file browser.");
+                return;
+            }
+            Stage window = FtpWindow.open(stage, ftpSessionManager, activeProfile);
+            sessionWindows.add(window);
+            window.setOnHidden(e -> sessionWindows.remove(window));
+            return;
+        }
         if (!isLoggedIn || sessionManager == null) {
             Dialogs.warn(stage, "Not connected", "Log in before opening the SFTP file browser.");
             return;
@@ -1221,6 +1265,10 @@ public class LoginWindow {
             africa.jopen.wayfar.edit.RemoteEditSession.discardFor(sessionManager);
             sessionManager.shutdown();
             sessionManager=null;
+        }
+        if (ftpSessionManager != null) {
+            ftpSessionManager.close();
+            ftpSessionManager = null;
         }
     }
 

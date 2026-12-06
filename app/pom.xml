@@ -23,6 +23,7 @@
         <fxtrayicon.version>4.2.0</fxtrayicon.version>
         <slf4j.version>2.0.17</slf4j.version>
         <sshd.version>2.20.1</sshd.version>
+        <commons-net.version>3.13.0</commons-net.version>
         <junit.version>5.13.4</junit.version>
 
         <!--
@@ -140,6 +141,12 @@
             <groupId>org.apache.sshd</groupId>
             <artifactId>sshd-scp</artifactId>
             <version>${sshd.version}</version>
+        </dependency>
+        <!-- FTP/FTPS protocol support for FTP-only profiles and file transfers. -->
+        <dependency>
+            <groupId>commons-net</groupId>
+            <artifactId>commons-net</artifactId>
+            <version>${commons-net.version}</version>
         </dependency>
 
         <!-- Logging -->

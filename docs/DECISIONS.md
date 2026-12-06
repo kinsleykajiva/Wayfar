@@ -110,8 +110,15 @@ arrangement before producing a jlink runtime.
 **When**: 2026-12-06
 **Rationale**: FTP-only profiles must be distinguishable from SSH profiles and must never be sent through the SSH connector.
 **Alternatives considered**: Infer FTP from port number; use a separate profile list.
-**Trade-offs**: Existing profiles default to SSH; FTP profiles can be saved now, while FTP transport remains future work.
-**Implementation notes**: `ConnectionType` is persisted by Jackson; the UI identifies FTP-only profiles and prevents SSH login attempts.
+**Trade-offs**: Existing profiles default to SSH; FTP profiles use a separate session and do not share SSH-only features.
+**Implementation notes**: `ConnectionType` is persisted by Jackson; FTP-only profiles connect through `FtpSessionManager`, never `SessionManager`.
+
+### Decision: Use Apache Commons Net for FTP
+**When**: 2026-12-06
+**Rationale**: The built-in JDK has no FTP client, and Apache Commons Net provides a maintained FTP implementation compatible with the Java runtime.
+**Alternatives considered**: Implement the FTP protocol in Wayfar; use external command-line transfer programs.
+**Trade-offs**: Adds one runtime dependency. Standard FTP is unencrypted, so the UI warns before connecting; FTPS remains future work.
+**Implementation notes**: FTP sessions use passive mode, bounded control/data timeouts, binary streaming, transfer cancellation, and size verification.
 
 ### Decision: One SSH Connection Per Profile
 **When**: Session management design  

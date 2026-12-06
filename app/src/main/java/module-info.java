@@ -14,6 +14,7 @@ module africa.jopen.wayfar {
     requires com.fasterxml.jackson.datatype.jsr310;
     requires com.dustinredmond.fxtrayicon;
     requires org.slf4j;
+    requires org.apache.commons.net;
     requires java.desktop;
     requires java.logging;
     requires java.prefs;
