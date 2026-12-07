@@ -34,9 +34,9 @@ public final class FtpWindow {
 
     private FtpWindow() { }
 
-    public static Stage open(Stage owner, FtpSessionManager manager, Profile profile) {
+    public static Stage open(FtpSessionManager manager, Profile profile) {
         Stage stage = new Stage();
-        stage.initOwner(owner);
+        // Independent top-level window so the main window stays clickable.
         ThemeManager.applyIcon(stage);
         stage.setTitle("FTP — " + profile.target());
         stage.setMinWidth(820);
@@ -146,6 +146,7 @@ public final class FtpWindow {
         localPath.setOnAction(e -> refreshLocal.run());
         remotePath.setOnAction(e -> refreshRemote.run());
         stage.show();
+        stage.toFront();
         refreshLocal.run();
         refreshRemote.run();
         return stage;

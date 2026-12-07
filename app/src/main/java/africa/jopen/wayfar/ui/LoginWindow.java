@@ -22,14 +22,20 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.kordamp.ikonli.Ikon;
 
 /**
  * Main profile and connection window. It keeps connection setup central and
@@ -67,6 +73,9 @@ public class LoginWindow {
     private HBox authMethodRow, fallbackRow, elevationRow;
     private Button terminalBtn, sftpBtn;
     private Button loginBtn, exitBtn;
+    private MenuButton windowsMenuButton;
+    private Stage sftpWindow;
+    private Stage ftpWindow;
     private TextArea logArea;
     private TitledPane logPane;
     private Label connectionStateLabel;
@@ -114,6 +123,7 @@ public class LoginWindow {
 
         Scene scene = new Scene(root, 1100, 760);
         scene.getStylesheets().add(getClass().getResource("/africa/jopen/wayfar/ui/wayfar.css").toExternalForm());
+        installWindowShortcuts(scene);
 
         stage.setScene(scene);
         ThemeManager.applyIcon(stage);
@@ -213,8 +223,14 @@ public class LoginWindow {
         appSettings.getStyleClass().add("header-action");
         appSettings.setOnAction(e -> showAppSettings());
 
+        windowsMenuButton = new MenuButton("Windows");
+        windowsMenuButton.setGraphic(Icons.icon(Icons.WINDOWS, 15));
+        windowsMenuButton.getStyleClass().add("header-action");
+        windowsMenuButton.setTooltip(new Tooltip("Switch between the main window, terminals and file browsers"));
+        windowsMenuButton.setOnShowing(e -> rebuildWindowsMenu());
+
         top.getChildren().addAll(brandBlock, divider, profileColorDot, profileSummary, profilePicker,
-                spacer, profileActions, saveProfile, profileSettings, appSettings);
+                spacer, windowsMenuButton, profileActions, saveProfile, profileSettings, appSettings);
 
         return top;
     }
@@ -915,7 +931,7 @@ public class LoginWindow {
             Dialogs.error(stage,"Could not save profile state",
                     "Wayfar could not save the latest profile settings before logout.",error);
         }
-        closeSessionWindows();
+        closeSessionWindows(true);
         if(closingSession!=null) {
             africa.jopen.wayfar.edit.RemoteEditSession.discardFor(closingSession);
             closingSession.disconnect();
@@ -1143,9 +1159,9 @@ public class LoginWindow {
             Dialogs.warn(stage, "Not connected", "Log in before opening a terminal session.");
             return;
         }
-        Stage window=TerminalWindow.open(stage, sessionManager, activeProfile.terminal, this::openTerminal);
-        sessionWindows.add(window);
-        window.setOnHidden(e->sessionWindows.remove(window));
+        Stage window = TerminalWindow.open(sessionManager, activeProfile.terminal, this::openTerminal);
+        registerSessionWindow(window);
+        raiseWindow(window);
     }
 
     private void openSftp() {
@@ -1154,18 +1170,106 @@ public class LoginWindow {
                 Dialogs.warn(stage, "Not connected", "Connect to the FTP server before opening its file browser.");
                 return;
             }
-            Stage window = FtpWindow.open(stage, ftpSessionManager, activeProfile);
-            sessionWindows.add(window);
-            window.setOnHidden(e -> sessionWindows.remove(window));
+            if (ftpWindow != null && ftpWindow.isShowing()) {
+                raiseWindow(ftpWindow);
+                return;
+            }
+            Stage window = FtpWindow.open(ftpSessionManager, activeProfile);
+            ftpWindow = window;
+            registerSessionWindow(window);
+            raiseWindow(window);
             return;
         }
         if (!isLoggedIn || sessionManager == null) {
             Dialogs.warn(stage, "Not connected", "Log in before opening the SFTP file browser.");
             return;
         }
-        Stage window=SftpWindow.open(stage, sessionManager, activeProfile, settings);
+        if (sftpWindow != null && sftpWindow.isShowing()) {
+            raiseWindow(sftpWindow);
+            return;
+        }
+        Stage window = SftpWindow.open(sessionManager, activeProfile, settings);
+        sftpWindow = window;
+        registerSessionWindow(window);
+        raiseWindow(window);
+    }
+
+    /** Track a terminal or file browser window so it can be raised from the Windows menu. */
+    private void registerSessionWindow(Stage window) {
         sessionWindows.add(window);
-        window.setOnHidden(e->sessionWindows.remove(window));
+        window.setOnHidden(e -> {
+            sessionWindows.remove(window);
+            if (sftpWindow == window) sftpWindow = null;
+            if (ftpWindow == window) ftpWindow = null;
+        });
+        if (window.getScene() != null) installWindowShortcuts(window.getScene());
+    }
+
+    private void raiseWindow(Window window) {
+        if (!(window instanceof Stage sessionStage)) return;
+        sessionStage.setIconified(false);
+        sessionStage.toFront();
+        sessionStage.requestFocus();
+    }
+
+    private void focusMainWindow() {
+        stage.setIconified(false);
+        stage.show();
+        raiseWindow(stage);
+    }
+
+    private void cycleSessionWindows() {
+        List<Window> order = new ArrayList<>();
+        order.add(stage);
+        for (Stage window : sessionWindows) if (window.isShowing()) order.add(window);
+        if (order.size() <= 1) {
+            focusMainWindow();
+            return;
+        }
+        Window focused = Window.getWindows().stream().filter(Window::isFocused).findFirst().orElse(null);
+        int index = order.indexOf(focused);
+        raiseWindow(order.get((index + 1) % order.size()));
+    }
+
+    private void installWindowShortcuts(javafx.scene.Scene scene) {
+        KeyCombination cycle = new KeyCodeCombination(KeyCode.BACK_QUOTE, KeyCombination.SHORTCUT_DOWN);
+        scene.getAccelerators().put(cycle, this::cycleSessionWindows);
+    }
+
+    private void rebuildWindowsMenu() {
+        if (windowsMenuButton == null) return;
+        windowsMenuButton.getItems().clear();
+
+        MenuItem main = new MenuItem("Main window", Icons.icon(Icons.HOME, 14));
+        main.setOnAction(e -> focusMainWindow());
+        windowsMenuButton.getItems().add(main);
+        windowsMenuButton.getItems().add(new SeparatorMenuItem());
+
+        List<Stage> openWindows = sessionWindows.stream().filter(Stage::isShowing).toList();
+        if (openWindows.isEmpty()) {
+            MenuItem none = new MenuItem("No terminal or file windows open");
+            none.setDisable(true);
+            windowsMenuButton.getItems().add(none);
+        } else {
+            for (Stage window : openWindows) {
+                MenuItem item = new MenuItem(window.getTitle(), Icons.icon(iconForWindow(window), 14));
+                item.setOnAction(e -> raiseWindow(window));
+                windowsMenuButton.getItems().add(item);
+            }
+            windowsMenuButton.getItems().add(new SeparatorMenuItem());
+            MenuItem cycle = new MenuItem("Cycle open windows", Icons.icon(Icons.REFRESH, 14));
+            cycle.setAccelerator(new KeyCodeCombination(KeyCode.BACK_QUOTE, KeyCombination.SHORTCUT_DOWN));
+            cycle.setOnAction(e -> cycleSessionWindows());
+            windowsMenuButton.getItems().add(cycle);
+            MenuItem closeAll = new MenuItem("Close all terminal and file windows", Icons.icon(Icons.CLOSE, 14));
+            closeAll.setOnAction(e -> closeSessionWindows());
+            windowsMenuButton.getItems().add(closeAll);
+        }
+    }
+
+    private static Ikon iconForWindow(Stage window) {
+        String title = window.getTitle() == null ? "" : window.getTitle();
+        return title.startsWith("Terminal") ? Icons.TERMINAL : Icons.FOLDER_OPEN;
     }
 
     private void showProfileSettings() {
@@ -1259,7 +1363,7 @@ public class LoginWindow {
         } catch(RuntimeException error) {
             // Continue teardown even if a local state write fails.
         }
-        closeSessionWindows();
+        closeSessionWindows(true);
         africa.jopen.wayfar.edit.RemoteEditSession.closeAll();
         if (sessionManager != null) {
             africa.jopen.wayfar.edit.RemoteEditSession.discardFor(sessionManager);
@@ -1273,10 +1377,20 @@ public class LoginWindow {
     }
 
     private void closeSessionWindows() {
-        for(Stage window:List.copyOf(sessionWindows)) {
-            try{window.close();}catch(RuntimeException ignored){}
+        closeSessionWindows(false);
+    }
+
+    /** Close tracked session windows. Forced closes skip the active-transfer prompt. */
+    private void closeSessionWindows(boolean force) {
+        for (Stage window : List.copyOf(sessionWindows)) {
+            if (force) window.getProperties().put(SftpWindow.FORCE_CLOSE_KEY, Boolean.TRUE);
+            try {
+                window.close();
+            } catch (RuntimeException ignored) {
+                // Continue closing the remaining windows.
+            }
+            if (!window.isShowing()) sessionWindows.remove(window);
         }
-        sessionWindows.clear();
     }
 
     public Stage stage() {

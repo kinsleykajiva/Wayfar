@@ -35,9 +35,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class TerminalWindow {
     private TerminalWindow() {}
 
-    public static Stage open(Stage owner, SessionManager manager, TerminalPrefs prefs, Runnable newTerminal) {
+    public static Stage open(SessionManager manager, TerminalPrefs prefs, Runnable newTerminal) {
         Stage stage = new Stage();
-        stage.initOwner(owner);
+        // Independent top-level window: an owned stage would always stack above the
+        // main window and make switching back to the main window impossible.
         ThemeManager.applyIcon(stage);
         stage.setTitle("Terminal — " + manager.profile().target());
         stage.setMinWidth(640);
@@ -90,6 +91,7 @@ public final class TerminalWindow {
             if (shortcut && e.getCode() == KeyCode.V) { pasteClipboard(stage, widget, prefs); e.consume(); }
         });
         stage.show();
+        stage.toFront();
         widget.getPreferredFocusableNode().requestFocus();
 
         Thread.ofVirtual().name("terminal-open").start(() -> {

@@ -8,7 +8,10 @@ import africa.jopen.wayfar.session.SessionManager;
 import africa.jopen.wayfar.session.SessionState;
 import africa.jopen.wayfar.settings.AppSettings;
 import africa.jopen.wayfar.sftp.Permissions;
+import africa.jopen.wayfar.sftp.TransferQueue;
 import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
@@ -35,23 +38,25 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.Comparator;
 import java.util.List;
-import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.DoubleConsumer;
 import java.util.concurrent.ConcurrentHashMap;
 import org.kordamp.ikonli.Ikon;
 
 /** Practical dual-pane local/remote SFTP browser. Operations run on virtual threads. */
 public final class SftpWindow {
+    /** Stage property set by the main window when closing for logout/exit without prompting. */
+    public static final String FORCE_CLOSE_KEY = "wayfar.sftp.forceClose";
     private static final java.util.Map<String,Image> NATIVE_FILE_ICONS=new ConcurrentHashMap<>();
     private static final DataFormat REMOTE_PATHS=new DataFormat("application/x-wayfar-remote-paths");
     private SftpWindow() {}
 
-    public static Stage open(Stage owner, SessionManager manager, Profile profile, AppSettings settings) {
+    public static Stage open(SessionManager manager, Profile profile, AppSettings settings) {
         Stage stage = new Stage();
-        stage.initOwner(owner);
+        // Session windows are intentionally independent top-level windows. An owned
+        // stage always stacks above its owner on macOS and Windows, which blocks the
+        // main window and makes switching between Terminal and SFTP impossible.
         ThemeManager.applyIcon(stage);
         stage.setTitle("SFTP — " + profile.target());
         stage.setMinWidth(850); stage.setMinHeight(480);
@@ -78,11 +83,54 @@ public final class SftpWindow {
         ProgressBar transferProgress = new ProgressBar(0);
         transferProgress.setPrefWidth(150);
         transferProgress.setVisible(false);
-        TransferQueue transferQueue = new TransferQueue(status, transferProgress);
-        ListView<String> queueView = new ListView<>(transferQueue.labels);
+        ObservableList<String> queueItems = FXCollections.observableArrayList();
+        ListView<String> queueView = new ListView<>(queueItems);
         queueView.setPrefHeight(85);
-        Button cancelTransfer = new Button("Cancel transfer");
+        queueView.setPlaceholder(new Label("Dropped folders and files are queued here in first-in, first-out order."));
+        TransferQueue transferQueue = new TransferQueue(new TransferQueue.Listener() {
+            @Override public void queueChanged(List<TransferQueue.Job> jobs) {
+                List<String> labels = jobs.stream().map(SftpWindow::queueLabel).toList();
+                onFx(() -> queueItems.setAll(labels));
+            }
+            @Override public void jobStateChanged(TransferQueue.Job job) {
+                onFx(() -> {
+                    switch (job.state()) {
+                        case RUNNING -> { status.setText(job.label()); transferProgress.setVisible(true); }
+                        case COMPLETED -> status.setText("Completed: " + job.label());
+                        case CANCELLED -> status.setText("Cancelled: " + job.label());
+                        case FAILED -> {
+                            status.setText("Failed: " + job.label());
+                            if (job.error() != null && stage.isShowing())
+                                Dialogs.error(stage, "Transfer failed",
+                                        "The transfer \"" + job.label() + "\" could not be completed. "
+                                                + "Any transfers queued after it will continue.", job.error());
+                        }
+                        case QUEUED -> { }
+                    }
+                });
+            }
+            @Override public void jobProgress(TransferQueue.Job job, double value) {
+                onFx(() -> {
+                    if (job.state() != TransferQueue.State.RUNNING) return;
+                    transferProgress.setVisible(true);
+                    transferProgress.setProgress(value < 0 ? ProgressBar.INDETERMINATE_PROGRESS : value);
+                    status.setText(job.label() + (value < 0 ? " — working…" : " — " + Math.round(value * 100) + "%"));
+                });
+            }
+            @Override public void idle() {
+                onFx(() -> {
+                    status.setText("Ready");
+                    transferProgress.setVisible(false);
+                    transferProgress.setProgress(0);
+                });
+            }
+        });
+        Button cancelTransfer = new Button("Cancel current");
+        cancelTransfer.setTooltip(new Tooltip("Cancel only the transfer that is running now; queued transfers stay queued"));
         cancelTransfer.setOnAction(e -> transferQueue.cancelCurrent());
+        Button clearFinished = new Button("Clear finished");
+        clearFinished.setTooltip(new Tooltip("Remove completed, failed and cancelled entries from the queue list"));
+        clearFinished.setOnAction(e -> transferQueue.clearFinished());
         ProgressIndicator progress = new ProgressIndicator();
         progress.setMaxSize(18, 18); progress.setVisible(false); progress.setManaged(false);
         Runnable refreshLocal = () -> Platform.runLater(() -> {
@@ -291,8 +339,10 @@ public final class SftpWindow {
         VBox right=remotePane;
         SplitPane panes=new SplitPane(left,right); panes.setDividerPositions(.5);
         FlowPane actions=new FlowPane(7,5,upload,download,resumeUpload,resumeDownload,mkdir,rename,delete,
-                progress,transferProgress,cancelTransfer,status); actions.setPadding(new Insets(8));
-        VBox bottom = new VBox(5, actions, new Label("Transfer queue"), queueView);
+                progress,transferProgress,cancelTransfer,clearFinished,status); actions.setPadding(new Insets(8));
+        Label queueHint = new Label("Transfer queue — newest drops wait until the current transfer finishes");
+        queueHint.getStyleClass().add("muted");
+        VBox bottom = new VBox(5, actions, queueHint, queueView);
         BorderPane root=new BorderPane(panes); root.setBottom(bottom); root.setPadding(new Insets(10));
         Scene scene=new Scene(root,1100,650);
         ThemeManager.styleScene(scene);
@@ -305,6 +355,14 @@ public final class SftpWindow {
         };
         manager.stateProperty().addListener(sessionListener);
         stage.setOnCloseRequest(e -> {
+            boolean force = Boolean.TRUE.equals(stage.getProperties().get(FORCE_CLOSE_KEY));
+            int active = transferQueue.activeCount();
+            if (!force && active > 0 && !Dialogs.confirm(stage, "Transfers are still running",
+                    active + " queued or running transfer(s) will be cancelled if this window closes. "
+                            + "Close and cancel them?")) {
+                e.consume();
+                return;
+            }
             transferQueue.cancelAll();
             manager.stateProperty().removeListener(sessionListener);
         });
@@ -316,7 +374,7 @@ public final class SftpWindow {
         localHistory.setOnAction(e->{if(localHistory.getValue()!=null){localPath.setText(localHistory.getValue());refreshLocal.run();}});
         remoteHistory.setOnAction(e->{if(remoteHistory.getValue()!=null){remotePath.setText(remoteHistory.getValue());refreshRemote.run();}});
         localPath.setOnAction(e->refreshLocal.run()); remotePath.setOnAction(e->refreshRemote.run());
-        stage.show(); focusPane(localPane,remotePane); localTable.requestFocus(); refreshLocal.run(); refreshRemote.run();
+        stage.show(); stage.toFront(); focusPane(localPane,remotePane); localTable.requestFocus(); refreshLocal.run(); refreshRemote.run();
         return stage;
     }
 
@@ -471,12 +529,12 @@ public final class SftpWindow {
                 "Queue these uploads? Matching remote files will be replaced; dropped folders are copied recursively.\n"+details))return;
         for(Path source:sources) {
             String remote=joinRemote(remoteDirectory,source.getFileName().toString());
-            queue.enqueue("Upload "+source.getFileName(),cancel->{
+            queue.enqueue("Upload "+source.getFileName(),context->{
                 try(SftpClient sftp=manager.openSftpChannel()) {
-                    queue.setCurrentChannel(sftp);
-                    uploadTree(sftp,source,remote,cancel,queue::progress,false);
+                    context.onCancel(()->{try{sftp.close();}catch(IOException ignored){}});
+                    uploadTree(sftp,source,remote,context::isCancelled,context::progress,false);
                     Platform.runLater(refreshRemote);
-                }finally{queue.setCurrentChannel(null);}
+                }
             });
         }
     }
@@ -490,12 +548,12 @@ public final class SftpWindow {
                 "Queue these downloads? Existing local files will be replaced.\n"+details))return;
         for(String remote:remotePaths) {
             Path local=localDirectory.resolve(remoteName(remote));
-            queue.enqueue("Download "+remoteName(remote),cancel->{
+            queue.enqueue("Download "+remoteName(remote),context->{
                 try(SftpClient sftp=manager.openSftpChannel()) {
-                    queue.setCurrentChannel(sftp);
-                    downloadTree(sftp,remote,local,cancel,queue::progress,false);
+                    context.onCancel(()->{try{sftp.close();}catch(IOException ignored){}});
+                    downloadTree(sftp,remote,local,context::isCancelled,context::progress,false);
                     Platform.runLater(refreshLocal);
-                }finally{queue.setCurrentChannel(null);}
+                }
             });
         }
     }
@@ -697,13 +755,13 @@ public final class SftpWindow {
             Path local=Path.of(lp.getText()).resolve(item.name()).toAbsolutePath().normalize();
             String remote=joinRemote(rp.getText(),item.name());
             String label=(resume?"Resume ":"")+(upload?"Upload ":"Download ")+item.name();
-            queue.enqueue(label, cancel -> {
+            queue.enqueue(label, context -> {
                 try (SftpClient sftp=manager.openSftpChannel()) {
-                    queue.setCurrentChannel(sftp);
-                    if(upload) uploadTree(sftp,local,remote,cancel,queue::progress,resume);
-                    else downloadTree(sftp,remote,local,cancel,queue::progress,resume);
+                    context.onCancel(()->{try{sftp.close();}catch(IOException ignored){}});
+                    if(upload) uploadTree(sftp,local,remote,context::isCancelled,context::progress,resume);
+                    else downloadTree(sftp,remote,local,context::isCancelled,context::progress,resume);
                     Platform.runLater(refresh);
-                } finally { queue.setCurrentChannel(null); }
+                }
             });
         }
     }
@@ -731,9 +789,9 @@ public final class SftpWindow {
         });
     }
 
-    private static void uploadTree(SftpClient sftp,Path local,String remote,AtomicBoolean cancelled,
-                                   Consumer<Double> progress,boolean resume) throws Exception {
-        if(cancelled.get())throw new java.util.concurrent.CancellationException();
+    private static void uploadTree(SftpClient sftp,Path local,String remote,BooleanSupplier cancelled,
+                                   DoubleConsumer progress,boolean resume) throws Exception {
+        if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();
         if(Files.isSymbolicLink(local))throw new IOException("Symbolic-link upload is not supported: "+local);
         if(Files.isDirectory(local,LinkOption.NOFOLLOW_LINKS)) {
             try{sftp.mkdir(remote);}catch(IOException exists){if(!remoteExists(sftp,remote))throw exists;}
@@ -750,9 +808,9 @@ public final class SftpWindow {
         if(sftp.stat(remote).getSize()!=size) throw new IOException("Upload size verification failed for "+remote);
     }
 
-    private static void downloadTree(SftpClient sftp,String remote,Path local,AtomicBoolean cancelled,
-                                     Consumer<Double> progress,boolean resume) throws Exception {
-        if(cancelled.get())throw new java.util.concurrent.CancellationException();
+    private static void downloadTree(SftpClient sftp,String remote,Path local,BooleanSupplier cancelled,
+                                     DoubleConsumer progress,boolean resume) throws Exception {
+        if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();
         SftpClient.Attributes attr=sftp.lstat(remote);
         if(attr.isSymbolicLink())throw new IOException("Downloading symbolic links is not supported: "+remote);
         if(attr.isDirectory()) {
@@ -774,33 +832,33 @@ public final class SftpWindow {
     }
 
     private static void resumeUploadFile(SftpClient sftp,Path local,String remote,long total,
-                                         AtomicBoolean cancelled,Consumer<Double> progress)throws IOException {
+                                         BooleanSupplier cancelled,DoubleConsumer progress)throws IOException {
         long offset=remoteExists(sftp,remote)?sftp.stat(remote).getSize():0;
         if(offset>total)throw new IOException("Remote partial file is larger than the local source: "+remote);
         try(InputStream in=Files.newInputStream(local);SftpClient.CloseableHandle handle=
                 sftp.open(remote,SftpClient.OpenMode.Write,SftpClient.OpenMode.Create)) {
             in.skipNBytes(offset);byte[] buffer=new byte[64*1024];long position=offset;int n;
-            while((n=in.read(buffer))>=0){if(cancelled.get())throw new java.util.concurrent.CancellationException();sftp.write(handle,position,buffer,0,n);position+=n;progress.accept(total==0?1d:(double)position/total);}
+            while((n=in.read(buffer))>=0){if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();sftp.write(handle,position,buffer,0,n);position+=n;progress.accept(total==0?1d:(double)position/total);}
         }
     }
 
     private static void resumeDownloadFile(SftpClient sftp,String remote,Path local,long total,
-                                           AtomicBoolean cancelled,Consumer<Double> progress)throws IOException {
+                                           BooleanSupplier cancelled,DoubleConsumer progress)throws IOException {
         long offset=Files.exists(local)?Files.size(local):0;
         if(offset>total)throw new IOException("Local partial file is larger than the remote source: "+local);
         Files.createDirectories(local.getParent());
         try(SftpClient.CloseableHandle handle=sftp.open(remote,SftpClient.OpenMode.Read);
             OutputStream out=Files.newOutputStream(local,StandardOpenOption.CREATE,StandardOpenOption.APPEND)) {
             byte[] buffer=new byte[64*1024];long position=offset;int n;
-            while((n=sftp.read(handle,position,buffer,0,buffer.length))>0){if(cancelled.get())throw new java.util.concurrent.CancellationException();out.write(buffer,0,n);position+=n;progress.accept(total==0?1d:(double)position/total);}
+            while((n=sftp.read(handle,position,buffer,0,buffer.length))>0){if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();out.write(buffer,0,n);position+=n;progress.accept(total==0?1d:(double)position/total);}
         }
     }
 
-    private static void copyCancellable(InputStream in,OutputStream out,long expected,AtomicBoolean cancelled,
-                                        Consumer<Double> progress)throws IOException {
+    private static void copyCancellable(InputStream in,OutputStream out,long expected,BooleanSupplier cancelled,
+                                        DoubleConsumer progress)throws IOException {
         byte[] buffer=new byte[64*1024]; long copied=0; int read;
         while((read=in.read(buffer))>=0) {
-            if(cancelled.get())throw new java.util.concurrent.CancellationException("Transfer cancelled");
+            if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException("Transfer cancelled");
             out.write(buffer,0,read); copied+=read;
             progress.accept(expected<=0?-1d:Math.min(1d,(double)copied/expected));
         }
@@ -820,36 +878,26 @@ public final class SftpWindow {
     private record Entry(String name,boolean directory,boolean symlink,Image icon){}
     @FunctionalInterface private interface IoTask{void run()throws Exception;}
 
-    private static final class TransferQueue {
-        private final ArrayDeque<Job> jobs=new ArrayDeque<>();
-        private final javafx.collections.ObservableList<String> labels=javafx.collections.FXCollections.observableArrayList();
-        private final Label status;
-        private final ProgressBar progress;
-        private final AtomicReference<AtomicBoolean> current=new AtomicReference<>();
-        private final AtomicReference<SftpClient> currentChannel=new AtomicReference<>();
-        private boolean running;
-        private TransferQueue(Label status,ProgressBar progress){this.status=status;this.progress=progress;}
-        synchronized void enqueue(String label,TransferTask task){
-            jobs.add(new Job(label,task));labels.add(label);if(!running){running=true;Thread.ofVirtual().name("sftp-transfer-queue").start(this::run);}
-            Platform.runLater(()->status.setText("Queued: "+label));
-        }
-        private void run(){
-            while(true){
-                Job job;
-                synchronized(this){job=jobs.poll();if(job==null){running=false;current.set(null);Platform.runLater(()->{status.setText("Ready");progress.setVisible(false);});return;}Platform.runLater(()->labels.remove(job.label));}
-                AtomicBoolean cancel=new AtomicBoolean();current.set(cancel);
-                Platform.runLater(()->{status.setText(job.label);progress.setVisible(true);progress.setProgress(-1);});
-                try{job.task.run(cancel);Platform.runLater(()->status.setText("Completed: "+job.label));}
-                catch(java.util.concurrent.CancellationException e){Platform.runLater(()->status.setText("Cancelled: "+job.label));}
-                catch(Exception e){if(cancel.get())Platform.runLater(()->status.setText("Cancelled: "+job.label));else Platform.runLater(()->Dialogs.error(null,"Transfer failed","The transfer could not be completed. Check permissions, paths, and connection status.",e));}
-                finally{current.compareAndSet(cancel,null);}
-            }
-        }
-        void cancelCurrent(){AtomicBoolean active=current.get();if(active!=null){active.set(true);SftpClient channel=currentChannel.getAndSet(null);if(channel!=null)try{channel.close();}catch(IOException ignored){}Platform.runLater(()->status.setText("Cancelling…"));}}
-        synchronized void cancelAll(){jobs.clear();Platform.runLater(labels::clear);cancelCurrent();}
-        void setCurrentChannel(SftpClient channel){currentChannel.set(channel);}
-        void progress(double value){Platform.runLater(()->progress.setProgress(value));}
-        private record Job(String label,TransferTask task){}
+    private static String queueLabel(TransferQueue.Job job) {
+        return switch (job.state()) {
+            case QUEUED -> "• " + job.label();
+            case RUNNING -> "▶ " + job.label();
+            case COMPLETED -> "✓ " + job.label();
+            case FAILED -> "✗ " + job.label();
+            case CANCELLED -> "— " + job.label();
+        };
     }
-    @FunctionalInterface private interface TransferTask{void run(AtomicBoolean cancelled)throws Exception;}
+
+    /** Queue callbacks arrive on a worker thread; never touch UI state off the FX thread. */
+    private static void onFx(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+            return;
+        }
+        try {
+            Platform.runLater(action);
+        } catch (IllegalStateException toolkitStopped) {
+            // The window and the JavaFX toolkit are already going away.
+        }
+    }
 }

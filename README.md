@@ -13,13 +13,14 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - AtlantaFX Primer, Nord, Cupertino and Dracula light/dark theme variations, Ikonli icons, system tray integration, and connection log
 - Settings, profile import from `~/.ssh/config`, and path-memory data model
 - Interactive JediTermFX terminal windows backed by multiplexed SSH shell channels, profile font/scrollback/behavior preferences, copy/paste, and font sizing
-- Dual-pane local/remote SFTP browser with navigation, hidden files, queued/cancellable recursive transfers, per-file size verification, remote mkdir/rename/delete, and overwrite/delete prompts
+- Dual-pane local/remote SFTP browser with navigation, hidden files, queued/cancellable recursive transfers, per-file size verification, remote mkdir/rename/delete, and overwrite/delete prompts. The SFTP browser is reused per profile and transfers run in a strict first-in, first-out queue.
+- Terminal, SFTP and FTP windows are independent windows that can be switched from the main window's **Windows** menu or with `Cmd/Ctrl+\``; the main window is never blocked by an open session window.
 - Named `.wayfar` profile files encrypted with AES-GCM; the encryption key is protected by the OS keychain or the encrypted credential vault. SFTP local/remote path history is saved separately per profile.
 - Multiple file selection and recursive, confirmed remote deletion; recent local and remote directories are available from path-history dropdowns.
 - Pane-specific right-click menus, a clear active-pane focus treatment, local and remote rename/delete/create actions, and confirmed remote POSIX permission editing.
 - Remote **Edit…** downloads a private Wayfar temp working copy, opens the configured editor or OS-associated app, watches for saves, and offers verified upload-back with a remote-change conflict check. **Open with…** lets you specify another editor command.
 - Local and remote rows show native associated-program icons where the OS provides them, with file-type icons as a fallback. Disconnect discards active remote-edit caches.
-- Drag-and-drop copies local items locally, queues uploads from local files (including external drops), and queues downloads by dropping remote selections into the local pane.
+- Drag-and-drop copies local items locally, queues uploads from local files (including external drops), and queues downloads by dropping remote selections into the local pane. Dropping another folder while a transfer is running appends it to the queue; it never cancels the running transfer.
 - The close-window button hides Wayfar to its system tray while keeping sessions alive. Tray click/**Open Wayfar** restores the main window; **Exit Wayfar** closes all windows and sessions.
 - Saved profiles show their connection type (**SSH + SFTP** or **FTP only**) in the profile picker and login screen. FTP-only profiles never fall back to SSH.
 - FTP-only profiles connect directly to an FTP server and open a dual-pane file window with file upload/download buttons and drag-and-drop. Standard FTP warns that credentials and files are unencrypted; folder transfers are not supported in this first FTP iteration.
@@ -125,6 +126,7 @@ Wayfar follows a clean, layered architecture:
 | Save profile | `Cmd+S` / `Ctrl+S` |
 | New terminal | `Cmd+T` / `Ctrl+T` |
 | New SFTP window | `Cmd+Shift+F` / `Ctrl+Shift+F` |
+| Switch between main, terminal and file windows | `Cmd+\`` / `Ctrl+\`` or the **Windows** menu |
 | Settings | `Cmd+,` / `Ctrl+,` |
 | Terminal window: open another / close current | `Cmd+T` / `Ctrl+T`; `Cmd+W` / `Ctrl+W` |
 | Terminal: copy selection / paste clipboard | `Cmd+C` / `Ctrl+C` copies only when text is selected; `Cmd+V` / `Ctrl+V` pastes (multi-line warning enabled by default) |

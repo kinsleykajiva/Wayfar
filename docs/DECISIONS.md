@@ -132,6 +132,35 @@ arrangement before producing a jlink runtime.
 
 **Trade-off**: If the connection drops, all windows are affected. We mitigate this with auto-reconnect and manual "Reset session" / "Restart SFTP channel" actions.
 
+### Decision: Session windows are independent stages with a Windows switcher
+**When**: 2026-12-07
+**Rationale**: An owned stage always stacks above its owner on macOS and Windows, so an open
+terminal or SFTP window made the main window unreachable. Session windows now have no owner,
+the main window exposes a **Windows** menu listing every open terminal/file browser, and
+`Cmd/Ctrl+\`` cycles through them. The SFTP/FTP browser is reused per profile so clicking the
+button again raises the existing window instead of opening a second transfer queue.
+**Trade-offs**: Session windows no longer minimize automatically with the main window. They are
+tracked explicitly and closed on logout/exit.
+**Implementation notes**: `TerminalWindow`, `SftpWindow`, and `FtpWindow` do not call
+`initOwner`. `LoginWindow.registerSessionWindow`, `raiseWindow`, `cycleSessionWindows`, and
+`rebuildWindowsMenu` manage switching and lifecycle.
+
+### Decision: FIFO transfer queue independent of the UI
+**When**: 2026-12-07
+**Rationale**: Dropping another folder must never cancel an upload or download that is already
+running. `sftp.TransferQueue` is a Java-only FIFO queue with one running job, per-job
+cancellation, and cancellation cleanup hooks. The SFTP window binds to it through a listener and
+applies updates on the FX thread.
+**Alternatives considered**: One thread per drop (unordered, easy to exhaust channels); JavaFX
+`Task` per job (harder to test without a toolkit and unnecessary because the queue is already
+thread-safe).
+**Trade-offs**: One transfer at a time per SFTP window, which matches the expected drag-and-drop
+order. A future "parallel transfers" setting can add more workers without changing the UI contract.
+**Implementation notes**: `SftpWindow` registers an `onCancel` hook that closes the job's SFTP
+channel, confirms before closing a window with active transfers, and shows each job's queued,
+running, completed, failed, or cancelled state. `TransferQueueTest` verifies FIFO order,
+per-job cancellation, and that enqueueing does not cancel the running job.
+
 ### Decision: MVVM with JavaFX Properties
 **When**: UI architecture design  
 **Rationale**:

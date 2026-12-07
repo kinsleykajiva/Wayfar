@@ -122,6 +122,7 @@ public final class Icons {
     public static final Ikon NETWORK = MaterialDesignN.NETWORK;
     public static final Ikon LINK = MaterialDesignL.LINK;
     public static final Ikon MENU = MaterialDesignM.MENU;
+    public static final Ikon WINDOWS = MaterialDesignW.WINDOW_MAXIMIZE;
     public static final Ikon MORE = MaterialDesignD.DOTS_HORIZONTAL;
     public static final Ikon CLOCK = MaterialDesignC.CLOCK;
     public static final Ikon LIGHT_THEME = MaterialDesignW.WEATHER_SUNNY;
