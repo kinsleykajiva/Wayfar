@@ -1159,7 +1159,7 @@ public class LoginWindow {
             Dialogs.warn(stage, "Not connected", "Log in before opening a terminal session.");
             return;
         }
-        Stage window = TerminalWindow.open(sessionManager, activeProfile.terminal, this::openTerminal);
+        Stage window = TerminalWindow.open(sessionManager, activeProfile.terminal, this::openTerminal, null);
         registerSessionWindow(window);
         raiseWindow(window);
     }
@@ -1188,8 +1188,19 @@ public class LoginWindow {
             raiseWindow(sftpWindow);
             return;
         }
-        Stage window = SftpWindow.open(sessionManager, activeProfile, settings);
+        Stage window = SftpWindow.open(sessionManager, activeProfile, settings,
+                this::openTerminalAtRemotePath);
         sftpWindow = window;
+        registerSessionWindow(window);
+        raiseWindow(window);
+    }
+
+    private void openTerminalAtRemotePath(String remotePath) {
+        if (!isLoggedIn || sessionManager == null || activeProfile.connectionType == ConnectionType.FTP) {
+            Dialogs.warn(stage, "Terminal unavailable", "Connect with SSH to open a remote terminal.");
+            return;
+        }
+        Stage window = TerminalWindow.open(sessionManager, activeProfile.terminal, this::openTerminal, remotePath);
         registerSessionWindow(window);
         raiseWindow(window);
     }

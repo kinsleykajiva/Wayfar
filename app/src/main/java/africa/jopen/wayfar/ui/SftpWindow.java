@@ -35,8 +35,12 @@ import java.io.File;
 import java.nio.file.*;
 import java.util.Comparator;
 import java.util.List;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 
 /** Practical dual-pane local/remote SFTP browser. Operations run on virtual threads. */
@@ -44,9 +48,16 @@ public final class SftpWindow {
     /** Stage property set by the main window when closing for logout/exit without prompting. */
     public static final String FORCE_CLOSE_KEY = "wayfar.sftp.forceClose";
     private static final DataFormat REMOTE_PATHS=new DataFormat("application/x-wayfar-remote-paths");
+    private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            .withZone(ZoneId.systemDefault());
     private SftpWindow() {}
 
     public static Stage open(SessionManager manager, Profile profile, AppSettings settings) {
+        return open(manager, profile, settings, path -> { });
+    }
+
+    public static Stage open(SessionManager manager, Profile profile, AppSettings settings,
+                             Consumer<String> openTerminalAtRemotePath) {
         Stage stage = new Stage();
         // Session windows are intentionally independent top-level windows. An owned
         // stage always stacks above its owner on macOS and Windows, which blocks the
@@ -137,7 +148,13 @@ public final class SftpWindow {
                 entries = files.filter(p -> showHidden || !p.getFileName().toString().startsWith("."))
                         .map(p -> {
                             boolean directory=Files.isDirectory(p), link=Files.isSymbolicLink(p);
-                            return new Entry(p.getFileName().toString(),directory,link);
+                            try {
+                                long size = directory ? -1 : Files.size(p);
+                                Instant modified = Files.getLastModifiedTime(p).toInstant();
+                                return new Entry(p.getFileName().toString(), directory, link, size, modified);
+                            } catch (IOException error) {
+                                throw new java.io.UncheckedIOException(error);
+                            }
                         })
                         .sorted(Comparator.comparing(Entry::directory).reversed().thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER)).toList();
             }
@@ -156,7 +173,8 @@ public final class SftpWindow {
                     String name = item.getFilename();
                     if (name.equals(".") || name.equals("..") || (!showHidden && name.startsWith("."))) continue;
                     var attr = item.getAttributes();
-                    entries.add(new Entry(name, attr.isDirectory(), attr.isSymbolicLink()));
+                    entries.add(new Entry(name, attr.isDirectory(), attr.isSymbolicLink(),
+                            attr.getSize(), attr.getModifyTime() == null ? null : attr.getModifyTime().toInstant()));
                 }
                 entries.sort(Comparator.comparing(Entry::directory).reversed().thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
                 synchronized (memory) { memory.record(path, true); memoryStore.save(profile.id, memory); }
@@ -276,6 +294,9 @@ public final class SftpWindow {
         });
         MenuItem remoteCopyPath=new MenuItem("Copy remote path");
         remoteCopyPath.setOnAction(e->{Entry item=remoteTable.getSelectionModel().getSelectedItem();String p=item==null?remotePath.getText():joinRemote(remotePath.getText(),item.name());ClipboardContent content=new ClipboardContent();content.putString(p);Clipboard.getSystemClipboard().setContent(content);});
+        MenuItem remoteTerminal = new MenuItem("Open terminal here");
+        remoteTerminal.setGraphic(Icons.icon(Icons.TERMINAL, 14));
+        remoteTerminal.setOnAction(e -> openTerminalAtRemotePath.accept(remotePath.getText()));
         MenuItem remoteRefresh=new MenuItem("Refresh");
         remoteRefresh.setOnAction(e->rrefresh.fire());
         MenuItem remoteDownload=new MenuItem("Download…");
@@ -295,6 +316,7 @@ public final class SftpWindow {
         remoteDelete.setGraphic(Icons.icon(Icons.DELETE,14));
         ContextMenu remoteMenu=new ContextMenu(remoteNewFolder,new SeparatorMenuItem(),
                 editRemote,openWith,remoteDownload,remoteResume,remoteUpload,
+                new SeparatorMenuItem(),remoteTerminal,
                 new SeparatorMenuItem(),remoteRename,remotePermissions,remoteDelete,remoteCopyPath,new SeparatorMenuItem(),remoteRefresh);
         remoteNewFolder.setOnAction(e->mkdir.fire());
         remoteUpload.setOnAction(e->upload.fire());
@@ -312,8 +334,10 @@ public final class SftpWindow {
             remoteRename.setDisable(!one);remotePermissions.setDisable(!selected);
             remoteDelete.setDisable(!selected);remoteCopyPath.setDisable(!one);
         });
+        Button remoteTerminalButton = Icons.button(Icons.TERMINAL, "Open a new terminal at this remote folder",
+                () -> openTerminalAtRemotePath.accept(remotePath.getText()));
         HBox localToolbar = new HBox(6, localUp,localBrowse,lrefresh,localPath,localHistory);
-        HBox remoteToolbar = new HBox(6, remoteUp,rrefresh,remotePath,remoteHistory,hidden);
+        HBox remoteToolbar = new HBox(6, remoteUp,rrefresh,remotePath,remoteHistory,remoteTerminalButton,hidden);
         HBox.setHgrow(localPath,Priority.ALWAYS); HBox.setHgrow(remotePath,Priority.ALWAYS);
         HBox localHeading=new HBox(8,new Label("LOCAL"),new Label("This computer"));localHeading.getStyleClass().add("sftp-pane-heading");
         HBox remoteHeading=new HBox(8,new Label("REMOTE"),new Label(manager.profile().target()));remoteHeading.getStyleClass().add("sftp-pane-heading");
@@ -699,7 +723,24 @@ public final class SftpWindow {
         });
         name.setPrefWidth(260);
         TableColumn<Entry,String> kind=new TableColumn<>("Type"); kind.setCellValueFactory(v->new javafx.beans.property.SimpleStringProperty(v.getValue().directory()?"Folder":v.getValue().symlink()?"Link":"File")); kind.setPrefWidth(90);
-        table.getColumns().setAll(name,kind); table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN); return table;
+        TableColumn<Entry,String> size=new TableColumn<>("Size");
+        size.setCellValueFactory(v->new javafx.beans.property.SimpleStringProperty(
+                v.getValue().directory()?"—":humanSize(v.getValue().size())));
+        size.setPrefWidth(95);
+        TableColumn<Entry,String> modified=new TableColumn<>("Last modified");
+        modified.setCellValueFactory(v->new javafx.beans.property.SimpleStringProperty(
+                v.getValue().modified()==null?"—":FILE_TIME.format(v.getValue().modified())));
+        modified.setPrefWidth(150);
+        table.getColumns().setAll(name,kind,size,modified); table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN); return table;
+    }
+
+    private static String humanSize(long size) {
+        if(size<0)return "—";
+        if(size<1024)return size+" B";
+        if(size<1024L*1024)return String.format(java.util.Locale.ROOT,"%.1f KB",size/1024.0);
+        if(size<1024L*1024*1024)return String.format(java.util.Locale.ROOT,"%.1f MB",size/(1024.0*1024));
+        if(size<1024L*1024*1024*1024)return String.format(java.util.Locale.ROOT,"%.1f GB",size/(1024.0*1024*1024));
+        return String.format(java.util.Locale.ROOT,"%.1f TB",size/(1024.0*1024*1024*1024));
     }
 
     private static void transfer(Stage stage,Label status,ProgressIndicator progress,TransferQueue queue,
@@ -837,7 +878,7 @@ public final class SftpWindow {
     private static String normalizeRemote(String p){if(p==null||p.isBlank())return ".";return p.replace('\\','/');}
     private static String joinRemote(String p,String name){return (normalizeRemote(p).equals("/")?"/":normalizeRemote(p).replaceAll("/+$","")+"/")+name;}
     private static String parentRemote(String p){String v=normalizeRemote(p);if(v.equals("/")||v.equals("."))return "/";int i=v.lastIndexOf('/');return i<=0?"/":v.substring(0,i);}
-    private record Entry(String name,boolean directory,boolean symlink){}
+    private record Entry(String name,boolean directory,boolean symlink,long size,Instant modified){}
     @FunctionalInterface private interface IoTask{void run()throws Exception;}
 
     private static String queueLabel(TransferQueue.Job job) {

@@ -36,11 +36,17 @@ public final class TerminalWindow {
     private TerminalWindow() {}
 
     public static Stage open(SessionManager manager, TerminalPrefs prefs, Runnable newTerminal) {
+        return open(manager, prefs, newTerminal, null);
+    }
+
+    public static Stage open(SessionManager manager, TerminalPrefs prefs, Runnable newTerminal,
+                             String initialRemotePath) {
         Stage stage = new Stage();
         // Independent top-level window: an owned stage would always stack above the
         // main window and make switching back to the main window impossible.
         ThemeManager.applyIcon(stage);
-        stage.setTitle("Terminal — " + manager.profile().target());
+        stage.setTitle("Terminal — " + manager.profile().target()
+                + (initialRemotePath == null || initialRemotePath.isBlank() ? "" : " — " + initialRemotePath));
         stage.setMinWidth(640);
         stage.setMinHeight(400);
 
@@ -99,7 +105,10 @@ public final class TerminalWindow {
                 ChannelShell channel = manager.openShell(100, 30, prefs);
                 if(disposed.get()){channel.close(true);return;}
                 channelRef[0] = channel;
-                widget.setTtyConnector(new SshTtyConnector(channel));
+                SshTtyConnector connector = new SshTtyConnector(channel);
+                widget.setTtyConnector(connector);
+                if (initialRemotePath != null && !initialRemotePath.isBlank())
+                    connector.write("cd '" + initialRemotePath.replace("'", "'\\''") + "'\n");
                 Platform.runLater(widget::start);
             } catch (Exception error) {
                 Platform.runLater(() -> {

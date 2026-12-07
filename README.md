@@ -20,6 +20,7 @@ A fast, lightweight, cross-platform SSH and SFTP client built with JavaFX, inspi
 - Pane-specific right-click menus, a clear active-pane focus treatment, local and remote rename/delete/create actions, and confirmed remote POSIX permission editing.
 - Remote **Edit…** downloads a private Wayfar temp working copy, opens the configured editor or OS-associated app, watches for saves, and offers verified upload-back with a remote-change conflict check. **Open with…** lets you specify another editor command.
 - Local and remote rows use bundled, platform-independent icons for common folders, images, audio, video, archives, packages, databases, code, configuration, and document types across SFTP and FTP. Disconnect discards active remote-edit caches.
+- The SFTP remote pane can open a fresh SSH terminal at its current folder from either the toolbar button or the right-click menu.
 - Drag-and-drop copies local items locally, queues uploads from local files (including external drops), and queues downloads by dropping remote selections into the local pane. Dropping another folder while a transfer is running appends it to the queue; it never cancels the running transfer.
 - The close-window button hides Wayfar to its system tray while keeping sessions alive. Tray click/**Open Wayfar** restores the main window; **Exit Wayfar** closes all windows and sessions.
 - Saved profiles show their connection type (**SSH + SFTP** or **FTP only**) in the profile picker and login screen. FTP-only profiles never fall back to SSH.
