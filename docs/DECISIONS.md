@@ -2,6 +2,18 @@
 
 ## Technical Stack
 
+### Decision: Use bundled vector icons for file types in every pane
+**When**: File browser polish, 2026-12-07
+**Rationale**: Ikonli Material Design icons already ship with Wayfar, scale on HiDPI displays, and render consistently for local, SFTP, and FTP entries on every supported desktop OS. Remote files cannot rely on the user's local file associations.
+**Alternatives considered**: Query native file associations (inconsistent and local-only); bundle third-party raster icons (adds assets, license tracking, and platform variants).
+**Implementation notes**: Shared extension classification maps common formats to the existing Ikonli pack; unknown formats use the generic file glyph. No new dependency or downloaded icon asset is needed.
+
+### Decision: Single running desktop process via loopback activation handoff
+**When**: Startup behavior, 2026-12-07
+**Rationale**: A loopback server bound in the app's process gives subsequent launches a way to activate the first window without writing stale PID files.
+**Trade-offs**: The implementation reserves one fixed local port; if unavailable or an unrelated process owns it, the second launch exits without activation. OS-specific single-instance APIs may be needed for a hardened packaged deployment.
+**Implementation notes**: Later launches send a fixed activation token; the primary JavaFX process restores and focuses its main stage.
+
 ### Decision: Open terminal and SFTP as independent stages on shared SSH session
 **When**: M3/M4 initial UI implementation, 2026-12-04
 **Rationale**: Keep the main login window responsive and preserve the existing one-session-per-profile design. Terminal and transfer tasks use separate SSH channels and virtual threads.

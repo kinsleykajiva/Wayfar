@@ -165,7 +165,7 @@ public final class FtpWindow {
                     setText(null);
                     return;
                 }
-                Ikon glyph = fileTypeIcon(item);
+                Ikon glyph = FileTypeIcons.forName(item.name(), item.directory(), false);
                 var icon = Icons.icon(glyph, 17);
                 icon.getStyleClass().add(item.directory() ? "ftp-entry-icon-folder" : "ftp-entry-icon-file");
                 StackPane badge = new StackPane(icon);
@@ -189,21 +189,6 @@ public final class FtpWindow {
         table.getColumns().setAll(name, size, modified);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         return table;
-    }
-
-    private static Ikon fileTypeIcon(Row row) {
-        if (row.directory()) return Icons.FOLDER;
-        String name = row.name();
-        int dot = name.lastIndexOf('.');
-        String extension = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
-        if (java.util.Set.of("png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "heic", "tif", "tiff").contains(extension))
-            return Icons.IMAGE;
-        if (java.util.Set.of("java", "kt", "js", "ts", "py", "c", "h", "cpp", "go", "rs", "sh",
-                "xml", "json", "yaml", "yml", "toml", "md", "txt", "html", "css").contains(extension))
-            return Icons.CODE;
-        if (java.util.Set.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "odt", "csv").contains(extension))
-            return Icons.DOCUMENT;
-        return Icons.FILE;
     }
 
     private static void loadLocal(Stage stage, TextField directory, TableView<Row> table, Label status,

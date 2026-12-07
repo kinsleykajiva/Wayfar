@@ -25,6 +25,7 @@ import org.kordamp.ikonli.materialdesign2.MaterialDesignS;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignT;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignU;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignW;
+import org.kordamp.ikonli.materialdesign2.MaterialDesignV;
 
 /** Icon factory and icon-button helpers. */
 public final class Icons {
@@ -81,6 +82,16 @@ public final class Icons {
     public static final Ikon FOLDER = MaterialDesignF.FOLDER;
     public static final Ikon FOLDER_OPEN = MaterialDesignF.FOLDER_OPEN;
     public static final Ikon FILE = MaterialDesignF.FILE;
+    public static final Ikon ARCHIVE = MaterialDesignF.FOLDER_ZIP;
+    public static final Ikon AUDIO = MaterialDesignM.MUSIC;
+    public static final Ikon VIDEO = MaterialDesignV.VIDEO;
+    public static final Ikon PACKAGE = MaterialDesignP.PACKAGE_VARIANT;
+    public static final Ikon DATABASE = MaterialDesignD.DATABASE;
+    public static final Ikon CONFIG = MaterialDesignC.COG_OUTLINE;
+    public static final Ikon FILE_IMAGE = MaterialDesignF.FILE_IMAGE;
+    public static final Ikon FILE_CODE = MaterialDesignF.FILE_CODE;
+    public static final Ikon FILE_DOCUMENT_ICON = MaterialDesignF.FILE_DOCUMENT;
+    public static final Ikon FILE_LINK = MaterialDesignL.LINK;
     public static final Ikon UPLOAD = MaterialDesignU.UPLOAD;
     public static final Ikon DOWNLOAD = MaterialDesignD.DOWNLOAD;
     public static final Ikon REFRESH = MaterialDesignR.REFRESH;
@@ -137,9 +148,9 @@ public final class Icons {
     public static final Ikon FOLDER_MOVE = MaterialDesignF.FOLDER_MOVE;
     public static final Ikon SORT = MaterialDesignS.SORT;
     public static final Ikon FILE_SETTINGS = MaterialDesignF.FILE_SETTINGS;
-    public static final Ikon IMAGE = MaterialDesignF.FILE_IMAGE;
-    public static final Ikon CODE = MaterialDesignF.FILE_CODE;
-    public static final Ikon DOCUMENT = MaterialDesignF.FILE_DOCUMENT;
+    public static final Ikon IMAGE = FILE_IMAGE;
+    public static final Ikon CODE = MaterialDesignC.CODE_TAGS;
+    public static final Ikon DOCUMENT = FILE_DOCUMENT_ICON;
     public static final Ikon SELECT_ALL = MaterialDesignS.SELECT_ALL;
     public static final Ikon CUT = MaterialDesignC.CONTENT_CUT;
     public static final Ikon ARROW_UP = MaterialDesignA.ARROW_UP;

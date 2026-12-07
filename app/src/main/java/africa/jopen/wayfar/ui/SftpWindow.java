@@ -22,8 +22,6 @@ import javafx.scene.input.DataFormat;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.Node;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.input.TransferMode;
 import javafx.stage.DirectoryChooser;
@@ -33,22 +31,18 @@ import org.apache.sshd.sftp.client.SftpClient;
 import java.io.InputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.file.*;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleConsumer;
-import java.util.concurrent.ConcurrentHashMap;
-import org.kordamp.ikonli.Ikon;
 
 /** Practical dual-pane local/remote SFTP browser. Operations run on virtual threads. */
 public final class SftpWindow {
     /** Stage property set by the main window when closing for logout/exit without prompting. */
     public static final String FORCE_CLOSE_KEY = "wayfar.sftp.forceClose";
-    private static final java.util.Map<String,Image> NATIVE_FILE_ICONS=new ConcurrentHashMap<>();
     private static final DataFormat REMOTE_PATHS=new DataFormat("application/x-wayfar-remote-paths");
     private SftpWindow() {}
 
@@ -143,7 +137,7 @@ public final class SftpWindow {
                 entries = files.filter(p -> showHidden || !p.getFileName().toString().startsWith("."))
                         .map(p -> {
                             boolean directory=Files.isDirectory(p), link=Files.isSymbolicLink(p);
-                            return new Entry(p.getFileName().toString(),directory,link,fileIcon(p.toFile(),directory,link));
+                            return new Entry(p.getFileName().toString(),directory,link);
                         })
                         .sorted(Comparator.comparing(Entry::directory).reversed().thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER)).toList();
             }
@@ -162,8 +156,7 @@ public final class SftpWindow {
                     String name = item.getFilename();
                     if (name.equals(".") || name.equals("..") || (!showHidden && name.startsWith("."))) continue;
                     var attr = item.getAttributes();
-                    entries.add(new Entry(name, attr.isDirectory(), attr.isSymbolicLink(),
-                            fileIcon(new File(name),attr.isDirectory(),attr.isSymbolicLink())));
+                    entries.add(new Entry(name, attr.isDirectory(), attr.isSymbolicLink()));
                 }
                 entries.sort(Comparator.comparing(Entry::directory).reversed().thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
                 synchronized (memory) { memory.record(path, true); memoryStore.save(profile.id, memory); }
@@ -696,9 +689,7 @@ public final class SftpWindow {
             @Override protected void updateItem(Entry item,boolean empty) {
                 super.updateItem(item,empty);
                 if(empty||item==null){setGraphic(null);setText(null);return;}
-                Node icon;
-                if(item.icon()!=null){ImageView view=new ImageView(item.icon());view.setFitWidth(18);view.setFitHeight(18);view.setPreserveRatio(true);icon=view;}
-                else icon=Icons.icon(fileTypeIcon(item),18);
+                Node icon=Icons.icon(FileTypeIcons.forName(item.name(),item.directory(),item.symlink()),18);
                 Label label=new Label(item.name());
                 HBox row=new HBox(8,icon,label);row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);setGraphic(row);setText(null);
             }
@@ -708,38 +699,6 @@ public final class SftpWindow {
         table.getColumns().setAll(name,kind); table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN); return table;
     }
 
-    private static Image fileIcon(File file,boolean directory,boolean symlink) {
-        if(directory||symlink)return null;
-        String ext=extension(file.getName());
-        return NATIVE_FILE_ICONS.computeIfAbsent(ext,key->{
-            try{
-                javax.swing.Icon nativeIcon=javax.swing.filechooser.FileSystemView.getFileSystemView()
-                        .getSystemIcon(file,24,24);
-                if(nativeIcon==null)return null;
-                int width=Math.max(1,nativeIcon.getIconWidth()),height=Math.max(1,nativeIcon.getIconHeight());
-                BufferedImage image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
-                java.awt.Graphics2D graphics=image.createGraphics();
-                try{nativeIcon.paintIcon(null,graphics,0,0);}finally{graphics.dispose();}
-                return javafx.embed.swing.SwingFXUtils.toFXImage(image,null);
-            }catch(RuntimeException|LinkageError unsupported){return null;}
-        });
-    }
-
-    private static Ikon fileTypeIcon(Entry entry) {
-        if(entry.directory())return Icons.FOLDER;
-        if(entry.symlink())return Icons.LINK;
-        String ext=extension(entry.name());
-        if(java.util.Set.of("java","kt","js","ts","py","c","h","cpp","go","rs","sh","xml","json","yaml","yml","toml","md","txt","html","css").contains(ext))
-            return Icons.CODE;
-        if(java.util.Set.of("png","jpg","jpeg","gif","svg","webp","bmp","heic").contains(ext))return Icons.IMAGE;
-        if(java.util.Set.of("pdf","doc","docx","xls","xlsx","ppt","pptx","rtf","odt","csv").contains(ext))return Icons.DOCUMENT;
-        return Icons.FILE;
-    }
-
-    private static String extension(String name) {
-        int dot=name.lastIndexOf('.');
-        return dot<0?"":name.substring(dot+1).toLowerCase(java.util.Locale.ROOT);
-    }
     private static void transfer(Stage stage,Label status,ProgressIndicator progress,TransferQueue queue,
                                  TextField lp,TextField rp,TableView<Entry> lt,TableView<Entry> rt,
                                  SessionManager manager,boolean upload,boolean resume,Runnable refresh) {
@@ -875,7 +834,7 @@ public final class SftpWindow {
     private static String normalizeRemote(String p){if(p==null||p.isBlank())return ".";return p.replace('\\','/');}
     private static String joinRemote(String p,String name){return (normalizeRemote(p).equals("/")?"/":normalizeRemote(p).replaceAll("/+$","")+"/")+name;}
     private static String parentRemote(String p){String v=normalizeRemote(p);if(v.equals("/")||v.equals("."))return "/";int i=v.lastIndexOf('/');return i<=0?"/":v.substring(0,i);}
-    private record Entry(String name,boolean directory,boolean symlink,Image icon){}
+    private record Entry(String name,boolean directory,boolean symlink){}
     @FunctionalInterface private interface IoTask{void run()throws Exception;}
 
     private static String queueLabel(TransferQueue.Job job) {

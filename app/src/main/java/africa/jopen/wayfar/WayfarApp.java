@@ -1,6 +1,7 @@
 package africa.jopen.wayfar;
 
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.stage.Stage;
 
@@ -29,12 +30,28 @@ public final class WayfarApp extends Application {
     }
 
     private WayfarRuntime runtime;
+    private SingleInstance singleInstance;
+    private Stage primaryStage;
 
     @Override
     public void start(Stage stage) {
+        primaryStage = stage;
+        singleInstance = SingleInstance.acquire(this::activateExistingWindow);
+        if (singleInstance == null) {
+            Platform.exit();
+            return;
+        }
         applyNativeApplicationIcon();
         runtime = new WayfarRuntime();
         runtime.start(stage);
+    }
+
+    private void activateExistingWindow() {
+        if (primaryStage == null) return;
+        if (primaryStage.isIconified()) primaryStage.setIconified(false);
+        primaryStage.show();
+        primaryStage.toFront();
+        primaryStage.requestFocus();
     }
 
     private static void applyNativeApplicationIcon() {
@@ -57,6 +74,7 @@ public final class WayfarApp extends Application {
         if (runtime != null) {
             runtime.shutdown();
         }
+        if (singleInstance != null) singleInstance.close();
         super.stop();
     }
 
