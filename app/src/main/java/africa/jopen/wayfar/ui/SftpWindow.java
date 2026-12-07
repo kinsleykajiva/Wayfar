@@ -689,9 +689,12 @@ public final class SftpWindow {
             @Override protected void updateItem(Entry item,boolean empty) {
                 super.updateItem(item,empty);
                 if(empty||item==null){setGraphic(null);setText(null);return;}
-                Node icon=Icons.icon(FileTypeIcons.forName(item.name(),item.directory(),item.symlink()),18);
+                var glyph=Icons.icon(FileTypeIcons.forName(item.name(),item.directory(),item.symlink()),17,
+                        FileTypeIcons.colorForName(item.name(),item.directory(),item.symlink()));
+                StackPane badge=new StackPane(glyph);
+                badge.getStyleClass().add("file-entry-icon-badge");
                 Label label=new Label(item.name());
-                HBox row=new HBox(8,icon,label);row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);setGraphic(row);setText(null);
+                HBox row=new HBox(9,badge,label);row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);setGraphic(row);setText(null);
             }
         });
         name.setPrefWidth(260);

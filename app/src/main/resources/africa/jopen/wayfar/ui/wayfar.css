@@ -314,6 +314,15 @@
     -fx-background-color: -color-bg-subtle;
 }
 
+.file-entry-icon-badge {
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+    -fx-max-width: 28;
+    -fx-max-height: 28;
+    -fx-background-radius: 8;
+    -fx-background-color: -color-bg-subtle;
+}
+
 .ftp-entry-icon-folder {
     -fx-icon-color: #d99a28;
 }

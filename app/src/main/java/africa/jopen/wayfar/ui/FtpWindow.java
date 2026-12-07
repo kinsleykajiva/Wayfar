@@ -166,7 +166,8 @@ public final class FtpWindow {
                     return;
                 }
                 Ikon glyph = FileTypeIcons.forName(item.name(), item.directory(), false);
-                var icon = Icons.icon(glyph, 17);
+                var icon = Icons.icon(glyph, 17,
+                        FileTypeIcons.colorForName(item.name(), item.directory(), false));
                 icon.getStyleClass().add(item.directory() ? "ftp-entry-icon-folder" : "ftp-entry-icon-file");
                 StackPane badge = new StackPane(icon);
                 badge.getStyleClass().add("ftp-entry-icon-badge");
